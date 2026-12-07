@@ -10,11 +10,11 @@ class FalencyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Falency',
       debugShowCheckedModeBanner: false,
+      title: 'Falency',
       theme: ThemeData(
-        scaffoldBackgroundColor: const Color(0xFFF5F6FA),
-        fontFamily: 'sans-serif',
+        useMaterial3: true,
+        colorSchemeSeed: const Color(0xFF155EEF),
       ),
       home: const FalencyHomeScreen(),
     );
@@ -31,39 +31,39 @@ class FalencyHomeScreen extends StatefulWidget {
 class _FalencyHomeScreenState extends State<FalencyHomeScreen> {
   final TextEditingController _queryController = TextEditingController();
 
-  final List<_ActivityItem> _activities = const [
-    _ActivityItem(
-      typeTitle: 'Image analysis:',
-      subtitle: 'Reperfect the fim current chart of the...',
-      status: 'Analyzing...',
-      isAnalyzing: true,
-      icon: Icons.camera_alt_outlined,
-      thumbColor: Color(0xFF8CA6B8),
-    ),
-    _ActivityItem(
-      typeTitle: 'Text query:',
-      subtitle: 'What is the phote.com if repooting can...',
-      status: 'Answered',
-      isAnalyzing: false,
-      icon: Icons.chat_bubble_outline,
-      thumbColor: Color(0xFF4D6B53),
-    ),
-    _ActivityItem(
-      typeTitle: 'Text query:',
-      subtitle: 'Woon satament martablenget?',
-      status: 'Answered',
-      isAnalyzing: false,
-      icon: Icons.camera_alt_outlined,
-      thumbColor: Color(0xFF2B6CB0),
-    ),
-    _ActivityItem(
-      typeTitle: 'Text query:',
-      subtitle: 'Caan you get chair job in image?',
-      status: 'Answered',
-      isAnalyzing: false,
-      icon: Icons.camera_alt_outlined,
-      thumbColor: Color(0xFFC05621),
-    ),
+  final List> _recentActivities = [
+    {
+      'type': 'image',
+      'title': 'Image analysis: Reperfect the fim current chart of th...',
+      'subtitle': 'Analyzing...',
+    },
+    {
+      'type': 'text',
+      'title': 'Text query: What is the phote.com if repooting ca...',
+      'subtitle': 'Answered',
+    },
+    {
+      'type': 'image',
+      'title': 'Text query: Woon satament martablenget?',
+      'subtitle': 'Answered',
+    },
+    {
+      'type': 'image',
+      'title': 'Text query: Caan you get chair job in image?',
+      'subtitle': 'Answered',
+    },
+  ];
+
+  final List<String> _menuTopics = [
+    'Project Delta Status Update',
+    'New Product Launch Plan',
+    'Market Trends Analysis',
+    'Team Meeting Agenda',
+    'Content Generation Concepts',
+    'User Experience Discussion',
+    'Software Architecture Planning',
+    'New Web Design Ideas',
+    'Customer Feedback Session',
   ];
 
   @override
@@ -81,306 +81,464 @@ class _FalencyHomeScreenState extends State<FalencyHomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Top Bar: Menu, Falency, Avatar "A"
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      backgroundColor: const Color(0xFFF6F7FB),
+      drawer: _buildFalencyDrawer(context),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFFF6F7FB),
+        elevation: 0,
+        leading: Builder(
+          builder: (ctx) => IconButton(
+            icon: const Icon(Icons.menu, color: Colors.black87, size: 28),
+            onPressed: () => Scaffold.of(ctx).openDrawer(),
+          ),
+        ),
+        centerTitle: true,
+        title: const Text(
+          'Falency',
+          style: TextStyle(
+            color: Color(0xFF1A56DB),
+            fontSize: 26,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 14),
+            child: CircleAvatar(
+              radius: 19,
+              backgroundColor: const Color(0xFF1B5E20),
+              child: const Text(
+                'A',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  IconButton(
-                    icon: const Icon(Icons.menu, size: 28, color: Color(0xFF22252A)),
-                    onPressed: () => _showSnack('Menu tapped'),
-                  ),
-                  const Text(
-                    'Falency',
-                    style: TextStyle(
-                      fontSize: 30,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF1D4ED8),
-                      letterSpacing: -0.5,
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECEFF6),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.only(left: 4, bottom: 10),
+                          child: Text(
+                            'RECENT ACTIVITY',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.1,
+                              color: Color(0xFF5A6475),
+                            ),
+                          ),
+                        ),
+                        ...List.generate(_recentActivities.length, (index) {
+                          final item = _recentActivities[index];
+                          final isImage = item['type'] == 'image';
+                          final thumbColors = [
+                            const Color(0xFF8A9BA8),
+                            const Color(0xFF3E5641),
+                            const Color(0xFF28559A),
+                            const Color(0xFFB8501C),
+                          ];
+
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.55),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  isImage
+                                      ? Icons.image_outlined
+                                      : Icons.chat_bubble_outline,
+                                  color: const Color(0xFF2B6CB0),
+                                  size: 22,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item['title']!,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                          color: Color(0xFF1F2937),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        item['subtitle']!,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontStyle: FontStyle.italic,
+                                          color: Colors.grey[700],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Container(
+                                  width: 52,
+                                  height: 52,
+                                  decoration: BoxDecoration(
+                                    color: thumbColors[index % thumbColors.length],
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const Icon(
+                                    Icons.photo_outlined,
+                                    color: Colors.white70,
+                                    size: 24,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
                     ),
                   ),
-                  CircleAvatar(
-                    radius: 21,
-                    backgroundColor: const Color(0xFF2E7D32),
-                    child: const Text(
-                      'A',
+                  const SizedBox(height: 22),
+                  const Padding(
+                    padding: EdgeInsets.only(left: 6),
+                    child: Text(
+                      'SAVED QUERIES',
                       style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.1,
+                        color: Color(0xFF4B5563),
                       ),
                     ),
                   ),
                 ],
               ),
             ),
-
-            // Main Content
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFECEFF6),
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Padding(
-                            padding: EdgeInsets.only(left: 4, bottom: 10),
-                            child: Text(
-                              'RECENT ACTIVITY',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.0,
-                                color: Color(0xFF5A6270),
-                              ),
-                            ),
-                          ),
-                          Container(
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Column(
-                              children: List.generate(_activities.length, (index) {
-                                final item = _activities[index];
-                                return Column(
-                                  children: [
-                                    _ActivityTile(item: item),
-                                    if (index != _activities.length - 1)
-                                      const Divider(
-                                        height: 1,
-                                        indent: 56,
-                                        endIndent: 12,
-                                        color: Color(0xFFEDF0F5),
-                                      ),
-                                  ],
-                                );
-                              }),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 18),
-
-                    const Padding(
-                      padding: EdgeInsets.only(left: 6),
-                      child: Text(
-                        'SAVED QUERIES',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.0,
-                          color: Color(0xFF5A6270),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                ),
-              ),
-            ),
-
-            // Bottom Input Bar: (+) | Ask Falency [Mic] [Voice/AI]
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(34),
-                  border: Border.all(color: const Color(0xFF3B82F6), width: 1.5),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.06),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0xFF1E3A8A), width: 1.8),
-                      ),
-                      child: IconButton(
-                        padding: EdgeInsets.zero,
-                        icon: const Icon(Icons.add, color: Color(0xFF1E3A8A), size: 22),
-                        onPressed: () => _showSnack('Add attachment tapped'),
-                      ),
-                    ),
-                    Container(
-                      height: 28,
-                      width: 1.2,
-                      margin: const EdgeInsets.symmetric(horizontal: 10),
-                      color: const Color(0xFFCBD5E1),
-                    ),
-                    Expanded(
-                      child: TextField(
-                        controller: _queryController,
-                        decoration: const InputDecoration(
-                          hintText: 'Ask Falency',
-                          hintStyle: TextStyle(
-                            color: Color(0xFF1E3A8A),
-                            fontSize: 18,
-                            fontWeight: FontWeight.w500,
-                          ),
-                          border: InputBorder.none,
-                          isDense: true,
-                        ),
-                        onSubmitted: (val) {
-                          if (val.trim().isNotEmpty) {
-                            _showSnack('Query: $val');
-                            _queryController.clear();
-                          }
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    CircleAvatar(
-                      radius: 21,
-                      backgroundColor: const Color(0xFF1E3A8A),
-                      child: IconButton(
-                        padding: EdgeInsets.zero,
-                        icon: const Icon(Icons.mic, color: Colors.white, size: 20),
-                        onPressed: () => _showSnack('Voice input tapped'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    GestureDetector(
-                      onTap: () => _showSnack('Live mode tapped'),
-                      child: Container(
-                        width: 42,
-                        height: 42,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            colors: [Color(0xFFEF4444), Color(0xFF8B5CF6), Color(0xFF3B82F6)],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                        ),
-                        child: const Icon(Icons.graphic_eq, color: Colors.white, size: 20),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
+          ),
+          _buildBottomInputBar(),
+        ],
       ),
     );
   }
-}
 
-class _ActivityItem {
-  final String typeTitle;
-  final String subtitle;
-  final String status;
-  final bool isAnalyzing;
-  final IconData icon;
-  final Color thumbColor;
+  Widget _buildFalencyDrawer(BuildContext context) {
+    const darkTeal = Color(0xFF0E4D54);
+    const creamCard = Color(0xFFF6EFE0);
+    const creamBg = Color(0xFFF8F4EA);
 
-  const _ActivityItem({
-    required this.typeTitle,
-    required this.subtitle,
-    required this.status,
-    required this.isAnalyzing,
-    required this.icon,
-    required this.thumbColor,
-  });
-}
-
-class _ActivityTile extends StatelessWidget {
-  final _ActivityItem item;
-
-  const _ActivityTile({required this.item});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return Drawer(
+      width: MediaQuery.of(context).size.width * 0.86,
+      backgroundColor: creamBg,
+      child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 4, right: 10),
-            child: Icon(
-              item.icon,
-              size: 20,
-              color: const Color(0xFF3B82F6),
+          Container(
+            color: darkTeal,
+            padding: EdgeInsets.only(
+              top: MediaQuery.of(context).padding.top + 12,
+              left: 14,
+              right: 14,
+              bottom: 16,
             ),
-          ),
-          Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                RichText(
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  text: TextSpan(
-                    style: const TextStyle(
-                      fontSize: 15,
-                      color: Color(0xFF1E3A8A),
-                      height: 1.25,
+                // Search all messages
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: creamCard,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFCBB98A), width: 1.5),
+                  ),
+                  child: TextField(
+                    onChanged: (val) {},
+                    decoration: const InputDecoration(
+                      icon: Icon(Icons.search, color: Color(0xFF7A683B)),
+                      hintText: 'Search all messages',
+                      hintStyle: TextStyle(color: Color(0xFF6B6558)),
+                      border: InputBorder.none,
                     ),
-                    children: [
-                      TextSpan(
-                        text: '${item.typeTitle} ',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      TextSpan(
-                        text: item.subtitle,
-                        style: const TextStyle(fontWeight: FontWeight.w500),
-                      ),
-                    ],
                   ),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  item.status,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: item.isAnalyzing
-                        ? const Color(0xFF64748B)
-                        : const Color(0xFF64748B),
-                    fontStyle: item.isAnalyzing ? FontStyle.italic : FontStyle.normal,
+                const SizedBox(height: 16),
+
+                // Start Conversation + dashed scan/capture box
+                Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: creamCard,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(
+                        Icons.edit_note,
+                        color: Color(0xFF8C6D2F),
+                        size: 26,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () {
+                          Navigator.pop(context);
+                          _showSnack('Start Conversation');
+                        },
+                        child: const Text(
+                          'Start Conversation',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: Colors.white54,
+                          width: 1.4,
+                        ),
+                      ),
+                      child: IconButton(
+                        icon: const Icon(
+                          Icons.crop_free,
+                          color: Colors.white70,
+                          size: 24,
+                        ),
+                        onPressed: () {
+                          Navigator.pop(context);
+                          _showSnack('Quick Scan / Capture');
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+
+                // User Hub
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  leading: const Icon(
+                    Icons.manage_accounts_outlined,
+                    color: Colors.white,
+                    size: 28,
                   ),
+                  title: const Text(
+                    'User Hub',
+                    style: TextStyle(color: Colors.white, fontSize: 18),
+                  ),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _showSnack('User Hub');
+                  },
+                ),
+
+                // Loyalty Hub (Highlighted)
+                Container(
+                  margin: const EdgeInsets.symmetric(vertical: 4),
+                  decoration: BoxDecoration(
+                    color: creamCard,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFD9C38E), width: 1.5),
+                  ),
+                  child: ListTile(
+                    leading: const Icon(
+                      Icons.diamond_outlined,
+                      color: Color(0xFF1F2937),
+                      size: 26,
+                    ),
+                    title: const Text(
+                      'Loyalty Hub',
+                      style: TextStyle(
+                        color: Color(0xFF1F2937),
+                        fontSize: 18,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _showSnack('Loyalty Hub');
+                    },
+                  ),
+                ),
+
+                // Inbox
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  leading: const Icon(
+                    Icons.inbox_outlined,
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                  title: const Text(
+                    'Inbox',
+                    style: TextStyle(color: Colors.white, fontSize: 18),
+                  ),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _showSnack('Inbox');
+                  },
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: Container(
-              width: 48,
-              height: 48,
-              color: item.thumbColor,
-              child: const Icon(Icons.image, color: Colors.white70, size: 22),
+
+          // Lower list of topics
+          Expanded(
+            child: ListView.separated(
+              padding: const EdgeInsets.all(14),
+              itemCount: _menuTopics.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final topic = _menuTopics[index];
+                return Container(
+                  decoration: BoxDecoration(
+                    color: creamCard,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFE2D5B5)),
+                  ),
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      radius: 18,
+                      backgroundColor: darkTeal,
+                      child: const Icon(
+                        Icons.auto_awesome_mosaic_outlined,
+                        color: creamCard,
+                        size: 18,
+                      ),
+                    ),
+                    title: Text(
+                      topic,
+                      style: const TextStyle(
+                        color: Color(0xFF1F2937),
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right,
+                      color: Color(0xFF374151),
+                    ),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _showSnack(topic);
+                    },
+                  ),
+                );
+              },
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildBottomInputBar() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+      color: const Color(0xFFF6F7FB),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(34),
+          border: Border.all(color: const Color(0xFF3B66B8), width: 1.5),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: const Color(0xFF1E3A8A), width: 1.5),
+              ),
+              child: IconButton(
+                padding: EdgeInsets.zero,
+                icon: const Icon(Icons.add, color: Color(0xFF1E3A8A)),
+                onPressed: () => _showSnack('Add attachment'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: _queryController,
+                decoration: const InputDecoration(
+                  hintText: 'Ask Falency',
+                  hintStyle: TextStyle(color: Color(0xFF374151), fontSize: 16),
+                  border: InputBorder.none,
+                  isDense: true,
+                ),
+              ),
+            ),
+            Container(
+              width: 38,
+              height: 38,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Color(0xFF1E3A8A),
+              ),
+              child: IconButton(
+                padding: EdgeInsets.zero,
+                icon: const Icon(Icons.mic, color: Colors.white, size: 20),
+                onPressed: () => _showSnack('Voice input'),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF5B45D6), Color(0xFFD946EF)],
+                ),
+              ),
+              child: IconButton(
+                padding: EdgeInsets.zero,
+                icon: const Icon(
+                  Icons.graphic_eq,
+                  color: Colors.white,
+                  size: 20,
+                ),
+                onPressed: () => _showSnack('Live mode'),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
