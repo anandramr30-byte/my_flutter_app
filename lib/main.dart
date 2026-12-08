@@ -494,7 +494,7 @@ class _FalencyHomeScreenState extends State<FalencyHomeScreen> {
             child: ListView.separated(
               padding: const EdgeInsets.all(14),
               itemCount: filteredTopics.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              separatorBuilder: (ctx, idx) => const SizedBox(height: 10),
               itemBuilder: (context, index) {
                 final topic = filteredTopics[index];
                 return Container(
@@ -632,9 +632,6 @@ class _FalencyHomeScreenState extends State<FalencyHomeScreen> {
   }
 }
 
-// ==========================================
-// PAGE 3: CONVERSATION / CHAT SCREEN
-// ==========================================
 class ConversationScreen extends StatefulWidget {
   final String initialTitle;
   final String? initialPrompt;
@@ -773,9 +770,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
   }
 }
 
-// ==========================================
-// PAGE 4A: USER HUB SCREEN
-// ==========================================
 class UserHubScreen extends StatelessWidget {
   const UserHubScreen({super.key});
 
@@ -864,9 +858,6 @@ class UserHubScreen extends StatelessWidget {
   }
 }
 
-// ==========================================
-// PAGE 4B: LOYALTY HUB SCREEN
-// ==========================================
 class LoyaltyHubScreen extends StatelessWidget {
   const LoyaltyHubScreen({super.key});
 
@@ -945,9 +936,6 @@ class LoyaltyHubScreen extends StatelessWidget {
   }
 }
 
-// ==========================================
-// PAGE 4C: INBOX SCREEN
-// ==========================================
 class InboxScreen extends StatelessWidget {
   const InboxScreen({super.key});
 
@@ -970,7 +958,7 @@ class InboxScreen extends StatelessWidget {
       body: ListView.separated(
         padding: const EdgeInsets.all(16),
         itemCount: notifications.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 10),
+        separatorBuilder: (ctx, idx) => const SizedBox(height: 10),
         itemBuilder: (context, index) {
           return Container(
             decoration: BoxDecoration(
