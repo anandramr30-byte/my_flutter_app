@@ -15,10 +15,10 @@ class FalencyApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF4F46E5),
+          seedColor: const Color(0xFF0E4A52),
           brightness: Brightness.light,
         ),
-        scaffoldBackgroundColor: const Color(0xFFF6F7FB),
+        scaffoldBackgroundColor: const Color(0xFFF3EFE6),
       ),
       home: const MainShell(),
     );
@@ -36,24 +36,26 @@ class _MainShellState extends State<MainShell> {
   int _selectedIndex = 0;
 
   final List<Widget> _screens = const [
-    HomeTab(),
+    HubPage(),
     PracticeTab(),
     ProfileTab(),
   ];
 
   @override
   Widget build(BuildContext context) {
+    final bool isHub = _selectedIndex == 0;
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Falency',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        centerTitle: false,
-        elevation: 0,
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-      ),
+      appBar: isHub
+          ? null
+          : AppBar(
+              title: const Text(
+                'Falency',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.transparent,
+            ),
       body: _screens[_selectedIndex],
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
@@ -64,9 +66,9 @@ class _MainShellState extends State<MainShell> {
         },
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Home',
+            icon: Icon(Icons.grid_view_outlined),
+            selectedIcon: Icon(Icons.grid_view),
+            label: 'Hub',
           ),
           NavigationDestination(
             icon: Icon(Icons.chat_bubble_outline),
@@ -84,85 +86,298 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-class HomeTab extends StatelessWidget {
-  const HomeTab({super.key});
+class HubPage extends StatefulWidget {
+  const HubPage({super.key});
+
+  @override
+  State<HubPage> createState() => _HubPageState();
+}
+
+class _HubPageState extends State<HubPage> {
+  static const Color deepTeal = Color(0xFF0A3D44);
+  static const Color darkPanel = Color(0xFF0F4C54);
+  static const Color creamCard = Color(0xFFF6F1E3);
+  static const Color goldBorder = Color(0xFFB89B5E);
+
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+  String _selectedMenu = 'Loyalty Hub';
+
+  final List<_TopicItem> _topics = const [
+    _TopicItem('Project Delta Status Update', Icons.change_history),
+    _TopicItem('New Product Launch Plan', Icons.settings_suggest),
+    _TopicItem('Market Trends Analysis', Icons.bar_chart),
+    _TopicItem('Team Meeting Agenda', Icons.groups_outlined),
+    _TopicItem('Content Generation Concepts', Icons.auto_awesome_motion),
+    _TopicItem('User Experience Discussion', Icons.people_outline),
+    _TopicItem('Software Architecture Planning', Icons.desktop_windows_outlined),
+    _TopicItem('New Web Design Ideas', Icons.web_outlined),
+    _TopicItem('Customer Feedback Session', Icons.forum_outlined),
+  ];
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _showInfoDialog(String title, String subtitle) {
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          backgroundColor: creamCard,
+          title: Text(
+            title,
+            style: const TextStyle(
+              color: deepTeal,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: Text(
+            subtitle,
+            style: TextStyle(color: deepTeal.withOpacity(0.85)),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text(
+                'OK',
+                style: TextStyle(
+                  color: deepTeal,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final Color primary = Theme.of(context).colorScheme.primary;
+    final List<_TopicItem> filteredTopics = _topics.where((item) {
+      if (_query.trim().isEmpty) return true;
+      return item.title.toLowerCase().contains(_query.trim().toLowerCase());
+    }).toList();
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+    return SafeArea(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Top Dark Teal Section
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [primary, primary.withOpacity(0.75)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
+            decoration: const BoxDecoration(
+              color: darkPanel,
+              border: Border(
+                bottom: BorderSide(color: goldBorder, width: 2),
               ),
-              borderRadius: BorderRadius.circular(20),
             ),
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Search Box
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.2),
-                    borderRadius: BorderRadius.circular(12),
+                    color: creamCard,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: deepTeal, width: 2),
                   ),
-                  child: const Text(
-                    'Daily Goal',
-                    style: TextStyle(color: Colors.white, fontSize: 12),
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: (String value) {
+                      setState(() {
+                        _query = value;
+                      });
+                    },
+                    style: const TextStyle(
+                      color: deepTeal,
+                      fontSize: 16,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: 'Search all messages',
+                      hintStyle: TextStyle(
+                        color: deepTeal.withOpacity(0.65),
+                        fontSize: 16,
+                      ),
+                      prefixIcon: const Icon(Icons.search, color: deepTeal),
+                      suffixIcon: _query.isEmpty
+                          ? null
+                          : IconButton(
+                              icon: const Icon(Icons.close, color: deepTeal),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() {
+                                  _query = '';
+                                });
+                              },
+                            ),
+                      border: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
                   ),
+                ),
+                const SizedBox(height: 14),
+
+                // Start Conversation Row
+                Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: creamCard,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: goldBorder, width: 1.5),
+                      ),
+                      child: const Icon(Icons.edit_note, color: goldBorder),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => _showInfoDialog(
+                          'Start Conversation',
+                          'New conversation started in Falency.',
+                        ),
+                        child: const Text(
+                          'Start Conversation',
+                          style: TextStyle(
+                            color: creamCard,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: () => _showInfoDialog(
+                        'Quick Scan',
+                        'Quick action frame ready.',
+                      ),
+                      child: Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: creamCard.withOpacity(0.45),
+                            width: 1.5,
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.crop_free,
+                          color: creamCard.withOpacity(0.75),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
-                const Text(
-                  'Welcome to Falency',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
+
+                _HubNavTile(
+                  title: 'User Hub',
+                  icon: Icons.manage_accounts_outlined,
+                  isSelected: _selectedMenu == 'User Hub',
+                  onTap: () {
+                    setState(() => _selectedMenu = 'User Hub');
+                    _showInfoDialog('User Hub', 'User settings and account hub.');
+                  },
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  'Practice daily and build confidence step by step.',
-                  style: TextStyle(
-                    color: Colors.white.withOpacity(0.9),
-                    fontSize: 14,
-                  ),
+                const SizedBox(height: 8),
+
+                _HubNavTile(
+                  title: 'Loyalty Hub',
+                  icon: Icons.diamond_outlined,
+                  isSelected: _selectedMenu == 'Loyalty Hub',
+                  onTap: () {
+                    setState(() => _selectedMenu = 'Loyalty Hub');
+                    _showInfoDialog('Loyalty Hub', 'Rewards and streak perks.');
+                  },
+                ),
+                const SizedBox(height: 8),
+
+                _HubNavTile(
+                  title: 'Inbox',
+                  icon: Icons.inbox_outlined,
+                  isSelected: _selectedMenu == 'Inbox',
+                  onTap: () {
+                    setState(() => _selectedMenu = 'Inbox');
+                    _showInfoDialog('Inbox', 'All incoming updates and messages.');
+                  },
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 20),
-          const Text(
-            'Quick Modules',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 12),
-          const _ModuleCard(
-            title: 'Reading & Pronunciation',
-            subtitle: 'Clear sounds and everyday words',
-            icon: Icons.record_voice_over,
-          ),
-          const SizedBox(height: 10),
-          const _ModuleCard(
-            title: 'Smart Conversation',
-            subtitle: 'Interactive prompts and responses',
-            icon: Icons.forum_outlined,
-          ),
-          const SizedBox(height: 10),
-          const _ModuleCard(
-            title: 'Vocabulary Builder',
-            subtitle: 'Learn useful words every day',
-            icon: Icons.menu_book_outlined,
+
+          // Bottom Topics List
+          Expanded(
+            child: ListView.separated(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+              itemCount: filteredTopics.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              itemBuilder: (BuildContext context, int index) {
+                final _TopicItem item = filteredTopics[index];
+                return InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => _showInfoDialog(
+                    item.title,
+                    'Opened topic: ${item.title}',
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 11,
+                    ),
+                    decoration: BoxDecoration(
+                      color: creamCard,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: goldBorder.withOpacity(0.55)),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.08),
+                          blurRadius: 4,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: deepTeal,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: goldBorder, width: 1.5),
+                          ),
+                          child: Icon(
+                            item.icon,
+                            color: creamCard,
+                            size: 18,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            item.title,
+                            style: const TextStyle(
+                              color: deepTeal,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right,
+                          color: deepTeal,
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
           ),
         ],
       ),
@@ -170,66 +385,73 @@ class HomeTab extends StatelessWidget {
   }
 }
 
-class _ModuleCard extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final IconData icon;
+class _HubNavTile extends StatelessWidget {
+  static const Color deepTeal = Color(0xFF0A3D44);
+  static const Color creamCard = Color(0xFFF6F1E3);
+  static const Color goldBorder = Color(0xFFB89B5E);
 
-  const _ModuleCard({
+  final String title;
+  final IconData icon;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _HubNavTile({
     required this.title,
-    required this.subtitle,
     required this.icon,
+    required this.isSelected,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final Color primary = Theme.of(context).colorScheme.primary;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.black.withOpacity(0.06)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: primary.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: primary),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: isSelected
+            ? BoxDecoration(
+                color: creamCard,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: goldBorder, width: 1.5),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.22),
+                    blurRadius: 6,
+                    offset: const Offset(0, 3),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    color: Colors.black.withOpacity(0.6),
-                    fontSize: 13,
-                  ),
-                ),
-              ],
+                ],
+              )
+            : null,
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              color: isSelected ? deepTeal : creamCard,
+              size: 24,
             ),
-          ),
-          Icon(Icons.chevron_right, color: Colors.black.withOpacity(0.4)),
-        ],
+            const SizedBox(width: 14),
+            Text(
+              title,
+              style: TextStyle(
+                color: isSelected ? deepTeal : creamCard,
+                fontSize: 18,
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
+}
+
+class _TopicItem {
+  final String title;
+  final IconData icon;
+
+  const _TopicItem(this.title, this.icon);
 }
 
 class PracticeTab extends StatefulWidget {
@@ -308,7 +530,7 @@ class _PracticeTabState extends State<PracticeTab> {
                   decoration: InputDecoration(
                     hintText: 'Type something to practice...',
                     filled: true,
-                    fillColor: const Color(0xFFF6F7FB),
+                    fillColor: const Color(0xFFF3EFE6),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 10,
