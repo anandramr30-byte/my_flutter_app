@@ -1,5 +1,5 @@
 name: my_flutter_app
-description: A simple camera app built with Flutter.
+description: A simple camera app built with Flutter
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -9,10 +9,14 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  image_picker: ^1.1.2
+  file_picker: ^8.1.2
+  camera: ^0.11.0+2
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  flutter_lints: ^3.0.0
 
 flutter:
   uses-material-design: true
