@@ -21,7 +21,7 @@ class FalencyApp extends StatelessWidget {
   }
 }
 
-// ==================== FIRST SCREEN: FALENCY HOME ====================
+// ==================== पहला पेज: FALENCY HOME ====================
 class FalencyHomeScreen extends StatelessWidget {
   const FalencyHomeScreen({super.key});
 
@@ -32,6 +32,59 @@ class FalencyHomeScreen extends StatelessWidget {
     );
   }
 
+  // तीसरा पेज: '+' दबाने पर खुलने वाली Attachment Sheet
+  void _openThirdAttachmentSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (BuildContext sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 38,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 18),
+                  decoration: BoxDecoration(
+                    color: Colors.grey[600],
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                _AttachmentOptionTile(
+                  icon: Icons.camera_alt_outlined,
+                  label: 'Camera',
+                  onTap: () => Navigator.pop(sheetContext),
+                ),
+                _AttachmentOptionTile(
+                  icon: Icons.add_photo_alternate_outlined,
+                  label: 'Gallery',
+                  onTap: () => Navigator.pop(sheetContext),
+                ),
+                _AttachmentOptionTile(
+                  icon: Icons.attach_file,
+                  label: 'Files',
+                  onTap: () => Navigator.pop(sheetContext),
+                ),
+                _AttachmentOptionTile(
+                  icon: Icons.add_to_drive_outlined,
+                  label: 'Drive',
+                  onTap: () => Navigator.pop(sheetContext),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -39,7 +92,7 @@ class FalencyHomeScreen extends StatelessWidget {
       body: SafeArea(
         child: Column(
           children: [
-            // Top App Bar
+            // Top Bar
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(
@@ -49,7 +102,7 @@ class FalencyHomeScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(10),
                     onTap: () => _openSecondScreen(context),
                     child: const Padding(
-                      padding: EdgeInsets.all(8.0),
+                      padding: EdgeInsets.all(8),
                       child: Icon(
                         Icons.menu,
                         size: 28,
@@ -62,23 +115,17 @@ class FalencyHomeScreen extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 30,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF1F4E9E),
-                      letterSpacing: -0.5,
+                      color: Color(0xFF1A2A4A),
                     ),
                   ),
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF2E7D32),
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: const Text(
+                  const CircleAvatar(
+                    radius: 18,
+                    backgroundColor: Color(0xFF2E7D32),
+                    child: Text(
                       'A',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 20,
+                        fontSize: 18,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -87,155 +134,123 @@ class FalencyHomeScreen extends StatelessWidget {
               ),
             ),
 
-            // Scrollable Body
+            // Middle Activity List
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const SizedBox(height: 6),
-                    const Padding(
-                      padding: EdgeInsets.only(left: 4, bottom: 8),
-                      child: Text(
-                        'RECENT ACTIVITY',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF5A6577),
-                          letterSpacing: 0.6,
-                        ),
+                    const Text(
+                      'RECENT ACTIVITY',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.6,
+                        color: Color(0xFF64748B),
                       ),
                     ),
-
-                    // Recent Activity Card
+                    const SizedBox(height: 10),
                     Container(
+                      padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.04),
-                            blurRadius: 10,
-                            offset: const Offset(0, 3),
-                          ),
-                        ],
+                        borderRadius: BorderRadius.circular(18),
                       ),
                       child: const Column(
                         children: [
-                          _ActivityTile(
-                            icon: Icons.photo_camera_outlined,
-                            titlePrefix: 'Image analysis: ',
-                            titleText: 'Reperfect the fim current chart of the...',
-                            statusText: 'Analyzing...',
-                            isAnalyzing: true,
-                            thumbColor: Color(0xFF4A6B82),
-                            thumbIcon: Icons.landscape,
+                          _RecentActivityRow(
+                            icon: Icons.camera_alt_outlined,
+                            title: 'Image analysis: Reperfect\nthe fim current chart of the...',
+                            status: 'Analyzing...',
+                            thumbColor: Color(0xFF64748B),
                           ),
-                          Divider(height: 1, color: Color(0xFFEDF2F7)),
-                          _ActivityTile(
+                          Divider(height: 20, color: Color(0xFFE2E8F0)),
+                          _RecentActivityRow(
                             icon: Icons.chat_bubble_outline,
-                            titlePrefix: 'Text query: ',
-                            titleText: 'What is the phote.com if repooting can...',
-                            statusText: 'Answered',
-                            isAnalyzing: false,
-                            thumbColor: Color(0xFF5B7C99),
-                            thumbIcon: Icons.terrain,
+                            title: 'Text query: What is the\nphote.com if repooting can...',
+                            status: 'Answered',
+                            thumbColor: Color(0xFF475569),
                           ),
-                          Divider(height: 1, color: Color(0xFFEDF2F7)),
-                          _ActivityTile(
-                            icon: Icons.photo_camera_outlined,
-                            titlePrefix: 'Text query: ',
-                            titleText: 'Woon satament martablenget?',
-                            statusText: 'Answered',
-                            isAnalyzing: false,
-                            thumbColor: Color(0xFF1E88E5),
-                            thumbIcon: Icons.smartphone,
+                          Divider(height: 20, color: Color(0xFFE2E8F0)),
+                          _RecentActivityRow(
+                            icon: Icons.camera_alt_outlined,
+                            title: 'Text query: Woon satament\nmartablenget?',
+                            status: 'Answered',
+                            thumbColor: Color(0xFF0284C7),
                           ),
-                          Divider(height: 1, color: Color(0xFFEDF2F7)),
-                          _ActivityTile(
-                            icon: Icons.photo_camera_outlined,
-                            titlePrefix: 'Text query: ',
-                            titleText: 'Caan you get chair job in image?',
-                            statusText: 'Answered',
-                            isAnalyzing: false,
-                            thumbColor: Color(0xFFD84315),
-                            thumbIcon: Icons.forest,
+                          Divider(height: 20, color: Color(0xFFE2E8F0)),
+                          _RecentActivityRow(
+                            icon: Icons.camera_alt_outlined,
+                            title: 'Text query: Caan you get\nchair job in image?',
+                            status: 'Answered',
+                            thumbColor: Color(0xFFC2410C),
                           ),
                         ],
                       ),
                     ),
-
-                    const SizedBox(height: 18),
-                    const Padding(
-                      padding: EdgeInsets.only(left: 4, bottom: 8),
-                      child: Text(
-                        'SAVED QUERIES',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF5A6577),
-                          letterSpacing: 0.6,
-                        ),
+                    const SizedBox(height: 20),
+                    const Text(
+                      'SAVED QUERIES',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.6,
+                        color: Color(0xFF64748B),
                       ),
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
                   ],
                 ),
               ),
             ),
 
-            // Bottom "Ask Falency" Bar
+            // Bottom Input Bar ('+' opens Third Page)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 6, 12, 14),
               child: Container(
-                height: 62,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(32),
-                  border: Border.all(color: const Color(0xFFD0D7DE), width: 1.2),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.07),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+                  borderRadius: BorderRadius.circular(36),
+                  border: Border.all(color: const Color(0xFF94A3B8), width: 1.5),
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: const Color(0xFF1F4E9E),
-                          width: 2,
+                    InkWell(
+                      borderRadius: BorderRadius.circular(24),
+                      onTap: () => _openThirdAttachmentSheet(context),
+                      child: Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: const Color(0xFF1E3A8A),
+                            width: 1.8,
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.add,
+                          color: Color(0xFF1E3A8A),
+                          size: 26,
                         ),
                       ),
-                      child: const Icon(
-                        Icons.add,
-                        color: Color(0xFF1F4E9E),
-                        size: 24,
-                      ),
                     ),
-                    const SizedBox(width: 10),
                     Container(
-                      width: 2,
+                      width: 1.5,
                       height: 30,
-                      color: const Color(0xFF1F4E9E),
+                      margin: const EdgeInsets.symmetric(horizontal: 10),
+                      color: const Color(0xFF64748B),
                     ),
-                    const SizedBox(width: 12),
                     const Expanded(
                       child: Text(
                         'Ask Falency',
                         style: TextStyle(
-                          fontSize: 20,
+                          fontSize: 19,
+                          color: Color(0xFF475569),
                           fontWeight: FontWeight.w500,
-                          color: Color(0xFF6B2D5C),
                         ),
                       ),
                     ),
@@ -243,34 +258,24 @@ class FalencyHomeScreen extends StatelessWidget {
                       width: 42,
                       height: 42,
                       decoration: const BoxDecoration(
-                        color: Color(0xFF1E56A0),
                         shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.mic,
-                        color: Colors.white,
-                        size: 22,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: const BoxDecoration(
                         gradient: LinearGradient(
-                          colors: [
-                            Color(0xFF4285F4),
-                            Color(0xFF9B72CB),
-                            Color(0xFFD96570),
-                          ],
+                          colors: [Color(0xFF1D4ED8), Color(0xFF3B82F6)],
                         ),
+                      ),
+                      child: const Icon(Icons.mic, color: Colors.white, size: 22),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: const BoxDecoration(
                         shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          colors: [Color(0xFFEF4444), Color(0xFF3B82F6), Color(0xFF10B981)],
+                        ),
                       ),
-                      child: const Icon(
-                        Icons.graphic_eq,
-                        color: Colors.white,
-                        size: 22,
-                      ),
+                      child: const Icon(Icons.graphic_eq, color: Colors.white, size: 22),
                     ),
                   ],
                 ),
@@ -283,101 +288,97 @@ class FalencyHomeScreen extends StatelessWidget {
   }
 }
 
-class _ActivityTile extends StatelessWidget {
+class _RecentActivityRow extends StatelessWidget {
   final IconData icon;
-  final String titlePrefix;
-  final String titleText;
-  final String statusText;
-  final bool isAnalyzing;
+  final String title;
+  final String status;
   final Color thumbColor;
-  final IconData thumbIcon;
 
-  const _ActivityTile({
+  const _RecentActivityRow({
     required this.icon,
-    required this.titlePrefix,
-    required this.titleText,
-    required this.statusText,
-    required this.isAnalyzing,
+    required this.title,
+    required this.status,
     required this.thumbColor,
-    required this.thumbIcon,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: const Color(0xFFEBF1FA),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: const Color(0xFF4A6FA5), size: 20),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                RichText(
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  text: TextSpan(
-                    style: const TextStyle(
-                      fontSize: 15,
-                      color: Color(0xFF2D3748),
-                      height: 1.25,
-                    ),
-                    children: [
-                      TextSpan(
-                        text: titlePrefix,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF1A202C),
-                        ),
-                      ),
-                      TextSpan(
-                        text: titleText,
-                        style: const TextStyle(fontWeight: FontWeight.w500),
-                      ),
-                    ],
-                  ),
+    return Row(
+      children: [
+        CircleAvatar(
+          radius: 18,
+          backgroundColor: const Color(0xFFE0E7FF),
+          child: Icon(icon, size: 19, color: const Color(0xFF1E3A8A)),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF1E293B),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  statusText,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: isAnalyzing ? FontWeight.w600 : FontWeight.w400,
-                    color: isAnalyzing
-                        ? const Color(0xFF2D3748)
-                        : const Color(0xFF718096),
-                  ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                status,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFF64748B),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(width: 10),
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              color: thumbColor,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(thumbIcon, color: Colors.white70, size: 28),
+        ),
+        const SizedBox(width: 8),
+        Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: thumbColor,
+            borderRadius: BorderRadius.circular(10),
           ),
-        ],
-      ),
+          child: const Icon(Icons.image, color: Colors.white70, size: 22),
+        ),
+      ],
     );
   }
 }
 
-// ==================== SECOND SCREEN: HUB & MENU ====================
+class _AttachmentOptionTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _AttachmentOptionTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      leading: Icon(icon, color: Colors.black87, size: 24),
+      title: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w500,
+          color: Color(0xFF111827),
+        ),
+      ),
+      onTap: onTap,
+    );
+  }
+}
+
+// ==================== दूसरा पेज: FALENCY HUB ====================
 class FalencyHubScreen extends StatefulWidget {
   const FalencyHubScreen({super.key});
 
@@ -386,80 +387,59 @@ class FalencyHubScreen extends StatefulWidget {
 }
 
 class _FalencyHubScreenState extends State<FalencyHubScreen> {
-  int _selectedNavIndex = 0;
-
-  final List<String> _topics = const [
-    'Project Delta Status Update',
-    'New Product Launch Plan',
-    'Market Trends Analysis',
-    'Team Meeting Agenda',
-    'Content Generation Concepts',
-  ];
-
-  final List<IconData> _topicIcons = const [
-    Icons.change_history,
-    Icons.settings,
-    Icons.bar_chart,
-    Icons.groups,
-    Icons.layers,
-  ];
+  int _selectedIndex = 0;
 
   @override
   Widget build(BuildContext context) {
+    const darkTeal = Color(0xFF114448);
+    const creamBg = Color(0xFFF3EFE2);
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F2E9),
+      backgroundColor: creamBg,
       body: SafeArea(
         child: Column(
           children: [
-            // Top Dark Teal Header Section
+            // Top Dark Teal Section
             Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-              decoration: const BoxDecoration(
-                color: Color(0xFF0E4D4A),
-              ),
+              color: darkTeal,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Search Bar
                   Container(
-                    height: 48,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF9F7F2),
-                      borderRadius: BorderRadius.circular(10),
+                      color: creamBg,
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Row(
                       children: [
-                        Icon(Icons.search, color: Color(0xFF4A5568), size: 22),
+                        Icon(Icons.search, color: Color(0xFF4B6366)),
                         SizedBox(width: 10),
                         Text(
                           'Search all messages',
                           style: TextStyle(
                             fontSize: 16,
-                            color: Color(0xFF718096),
+                            color: Color(0xFF5A7275),
                           ),
                         ),
                       ],
                     ),
                   ),
+                  const SizedBox(height: 16),
 
-                  const SizedBox(height: 18),
-
-                  // Start Conversation Row + Scan Box
+                  // Start Conversation Row
                   Row(
                     children: [
-                      Container(
-                        width: 46,
-                        height: 46,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF3ECE0),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(
-                          Icons.edit_note,
-                          color: Color(0xFF0E4D4A),
-                          size: 26,
+                      InkWell(
+                        onTap: () => Navigator.pop(context),
+                        child: Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: creamBg,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(Icons.edit_note, color: darkTeal, size: 24),
                         ),
                       ),
                       const SizedBox(width: 14),
@@ -467,168 +447,141 @@ class _FalencyHubScreenState extends State<FalencyHubScreen> {
                         child: Text(
                           'Start Conversation',
                           style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w600,
                             color: Colors.white,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ),
-                      InkWell(
-                        onTap: () => Navigator.pop(context),
-                        child: Container(
-                          width: 46,
-                          height: 46,
-                          decoration: BoxDecoration(
-                            border: Border.all(color: Colors.white54, width: 1.4),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Icon(
-                            Icons.crop_free,
-                            color: Colors.white,
-                            size: 24,
-                          ),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.white38),
                         ),
+                        child: const Icon(Icons.crop_free, color: Colors.white70, size: 22),
                       ),
                     ],
                   ),
-
                   const SizedBox(height: 18),
 
                   // User Hub
-                  const _DrawerMenuItem(
-                    icon: Icons.manage_accounts_outlined,
-                    label: 'User Hub',
-                    isHighlighted: false,
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    child: Row(
+                      children: [
+                        Icon(Icons.manage_accounts_outlined, color: Colors.white),
+                        SizedBox(width: 14),
+                        Text(
+                          'User Hub',
+                          style: TextStyle(color: Colors.white, fontSize: 17),
+                        ),
+                      ],
+                    ),
                   ),
+                  const SizedBox(height: 8),
 
-                  const SizedBox(height: 10),
-
-                  // Loyalty Hub (Highlighted Cream Pill)
+                  // Highlighted Loyalty Hub Card
                   Container(
-                    width: double.infinity,
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF5EFE3),
+                      color: creamBg,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Row(
                       children: [
-                        Icon(
-                          Icons.diamond_outlined,
-                          color: Color(0xFF1A202C),
-                          size: 24,
-                        ),
-                        SizedBox(width: 16),
+                        Icon(Icons.diamond_outlined, color: darkTeal),
+                        SizedBox(width: 14),
                         Text(
                           'Loyalty Hub',
                           style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF1A202C),
+                            color: darkTeal,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ],
                     ),
                   ),
-
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
 
                   // Inbox
-                  const _DrawerMenuItem(
-                    icon: Icons.inbox_outlined,
-                    label: 'Inbox',
-                    isHighlighted: false,
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    child: Row(
+                      children: [
+                        Icon(Icons.inbox_outlined, color: Colors.white),
+                        SizedBox(width: 14),
+                        Text(
+                          'Inbox',
+                          style: TextStyle(color: Colors.white, fontSize: 17),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
             ),
 
-            // Lower Topic List Cards
+            // Cream Cards List
             Expanded(
-              child: ListView.separated(
+              child: ListView(
                 padding: const EdgeInsets.all(14),
-                itemCount: _topics.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (context, index) {
-                  return Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFAF6EE),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFE5DEC9)),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF0E4D4A),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: const Color(0xFFC5A059),
-                              width: 2.2,
-                            ),
-                          ),
-                          child: Icon(
-                            _topicIcons[index],
-                            color: Colors.white,
-                            size: 20,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Text(
-                            _topics[index],
-                            style: const TextStyle(
-                              fontSize: 16.5,
-                              fontWeight: FontWeight.w500,
-                              color: Color(0xFF1F2937),
-                            ),
-                          ),
-                        ),
-                        const Icon(
-                          Icons.chevron_right,
-                          color: Color(0xFF374151),
-                          size: 24,
-                        ),
-                      ],
-                    ),
-                  );
-                },
+                children: const [
+                  _HubTopicCard(
+                    icon: Icons.change_history,
+                    title: 'Project Delta Status Update',
+                  ),
+                  _HubTopicCard(
+                    icon: Icons.settings_suggest_outlined,
+                    title: 'New Product Launch Plan',
+                  ),
+                  _HubTopicCard(
+                    icon: Icons.bar_chart,
+                    title: 'Market Trends Analysis',
+                  ),
+                  _HubTopicCard(
+                    icon: Icons.groups_outlined,
+                    title: 'Team Meeting Agenda',
+                  ),
+                  _HubTopicCard(
+                    icon: Icons.layers_outlined,
+                    title: 'Content Generation Concepts',
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-      ),
 
-      // Bottom Navigation Bar (Hub / Practice / Profile)
-      bottomNavigationBar: Container(
-        color: const Color(0xFFF3EFE6),
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _BottomNavItem(
-              icon: Icons.grid_view_rounded,
-              label: 'Hub',
-              selected: _selectedNavIndex == 0,
-              onTap: () => setState(() => _selectedNavIndex = 0),
-            ),
-            _BottomNavItem(
-              icon: Icons.chat_bubble_outline,
-              label: 'Practice',
-              selected: _selectedNavIndex == 1,
-              onTap: () {
-                setState(() => _selectedNavIndex = 1);
-                Navigator.pop(context);
-              },
-            ),
-            _BottomNavItem(
-              icon: Icons.person_outline,
-              label: 'Profile',
-              selected: _selectedNavIndex == 2,
-              onTap: () => setState(() => _selectedNavIndex = 2),
+            // Bottom Navigation Bar
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              decoration: const BoxDecoration(
+                color: creamBg,
+                border: Border(top: BorderSide(color: Color(0xFFD6D0BE))),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _BottomNavItem(
+                    icon: Icons.grid_view_rounded,
+                    label: 'Hub',
+                    selected: _selectedIndex == 0,
+                    onTap: () => setState(() => _selectedIndex = 0),
+                  ),
+                  _BottomNavItem(
+                    icon: Icons.chat_bubble_outline,
+                    label: 'Practice',
+                    selected: _selectedIndex == 1,
+                    onTap: () => setState(() => _selectedIndex = 1),
+                  ),
+                  _BottomNavItem(
+                    icon: Icons.person_outline,
+                    label: 'Profile',
+                    selected: _selectedIndex == 2,
+                    onTap: () => setState(() => _selectedIndex = 2),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -637,37 +590,42 @@ class _FalencyHubScreenState extends State<FalencyHubScreen> {
   }
 }
 
-class _DrawerMenuItem extends StatelessWidget {
+class _HubTopicCard extends StatelessWidget {
   final IconData icon;
-  final String label;
-  final bool isHighlighted;
+  final String title;
 
-  const _DrawerMenuItem({
-    required this.icon,
-    required this.label,
-    required this.isHighlighted,
-  });
+  const _HubTopicCard({required this.icon, required this.title});
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+    const darkTeal = Color(0xFF114448);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7F4EA),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFD5CEBC)),
+      ),
       child: Row(
         children: [
-          Icon(
-            icon,
-            color: isHighlighted ? const Color(0xFF1A202C) : Colors.white,
-            size: 24,
+          CircleAvatar(
+            radius: 18,
+            backgroundColor: darkTeal,
+            child: Icon(icon, color: Colors.white, size: 19),
           ),
-          const SizedBox(width: 16),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w500,
-              color: isHighlighted ? const Color(0xFF1A202C) : Colors.white,
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: darkTeal,
+              ),
             ),
           ),
+          const Icon(Icons.chevron_right, color: darkTeal),
         ],
       ),
     );
@@ -689,25 +647,22 @@ class _BottomNavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const darkTeal = Color(0xFF114448);
     return InkWell(
-      borderRadius: BorderRadius.circular(16),
       onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
               decoration: BoxDecoration(
-                color: selected ? const Color(0xFFDCEBE8) : Colors.transparent,
-                borderRadius: BorderRadius.circular(14),
+                color: selected ? const Color(0xFFD4E6E5) : Colors.transparent,
+                borderRadius: BorderRadius.circular(20),
               ),
-              child: Icon(
-                icon,
-                color: const Color(0xFF1E293B),
-                size: 24,
-              ),
+              child: Icon(icon, color: darkTeal, size: 24),
             ),
             const SizedBox(height: 3),
             Text(
@@ -715,7 +670,7 @@ class _BottomNavItem extends StatelessWidget {
               style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: const Color(0xFF1E293B),
+                color: darkTeal,
               ),
             ),
           ],
