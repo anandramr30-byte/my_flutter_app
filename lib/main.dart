@@ -27,9 +27,9 @@ class FalencyApp extends StatelessWidget {
 }
 
 class FalencyChatMessage {
-  final String sender; // 'user' या 'falency'
+  final String sender;
   final String text;
-  final String? tag; // 'ANSWER', 'PHOTO', 'VIDEO'
+  final String? tag;
 
   const FalencyChatMessage({
     required this.sender,
@@ -1205,7 +1205,7 @@ class _ProfileCardTile extends StatelessWidget {
 
 // ==================== 5. CHAT Q&A, PHOTO/VIDEO CREATE & EDITORS ====================
 class FalencyMediaStudioPage extends StatefulWidget {
-  final String initialTab; // 'create', 'photo', 'video'
+  final String initialTab;
   final String? initialPrompt;
   final String? initialImagePath;
   final String? initialVideoPath;
@@ -1230,10 +1230,10 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
       sender: 'falency',
       tag: 'ANSWER',
       text:
-          'नमस्ते! मैं Falency हूँ। आप यहाँ सवाल पूछ सकते हैं (जैसे "आज तारीख क्या है?" या "मदद करो") या फ़ोटो/वीडियो बनाने के लिए लिख सकते हैं (जैसे "फ़ोटो का बैकग्राउंड बदल दो" या "बादल वाला वीडियो बना दो")।',
+          'नमस्ते! मैं Falency हूँ। आप यहाँ सवाल पूछ सकते हैं या फ़ोटो/वीडियो बनाने के लिए लिख सकते हैं।',
     ),
   ];
-  String _selectedMode = 'auto'; // 'auto', 'answer', 'image', 'video'
+  String _selectedMode = 'auto';
 
   String? _imagePath;
   double _brightness = 0.0;
@@ -1277,7 +1277,7 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
     if (raw.contains('नमस्ते') || raw.contains('हेलो') || lower.contains('hi') || lower.contains('hello')) {
       return 'नमस्ते! बताइए आज किस विषय में मदद चाहिए या क्या बनाना है?';
     }
-    return '"$raw" — आपके इस सवाल का उत्तर तैयार है। अगर आप इसे फ़ोटो या वीडियो में बदलना चाहते हैं, तो लिखें कि फ़ोटो या वीडियो बनाना है।';
+    return '"$raw" — आपके इस सवाल का उत्तर तैयार है।';
   }
 
   void _sendMessage() {
