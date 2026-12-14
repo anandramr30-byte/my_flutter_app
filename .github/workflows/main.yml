@@ -1,4 +1,3 @@
-
 name: Build Flutter APK
 
 on:
@@ -26,9 +25,6 @@ jobs:
           flutter-version: '3.24.0'
           channel: 'stable'
 
-      - name: Ensure Flutter project structure
-        run: flutter create .
-
       - name: Install dependencies
         run: flutter pub get
 
@@ -40,3 +36,4 @@ jobs:
         with:
           name: app-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
+
