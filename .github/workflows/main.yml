@@ -28,6 +28,11 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Repair Android v2 structure
+        run: |
+          rm -rf android
+          flutter create --platforms=android .
+
       - name: Build APK
         run: flutter build apk --debug
 
@@ -36,4 +41,3 @@ jobs:
         with:
           name: app-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
-
