@@ -32,22 +32,23 @@ jobs:
         run: |
           rm -rf android
           flutter create --platforms=android .
-          yes | sdkmanager "platforms;android-34" || true
-          if [ -f "android/build.gradle" ]; then
-            sed -i "s/<latest-version>/1.9.24/g" android/build.gradle
-          fi
-          for f in android/app/build.gradle android/app/build.gradle.kts; do
-            if [ -f "$f" ]; then
-              sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 34/' "$f"
-              sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 34/' "$f"
-              sed -i 's/compileSdk = [0-9]*/compileSdk = 34/' "$f"
-              sed -i 's/compileSdkVersion [0-9]*/compileSdkVersion 34/' "$f"
-              sed -i 's/targetSdk = flutter.targetSdkVersion/targetSdk = 34/' "$f"
-              sed -i 's/targetSdkVersion flutter.targetSdkVersion/targetSdkVersion 34/' "$f"
-              sed -i 's/targetSdk = [0-9]*/targetSdk = 34/' "$f"
-              sed -i 's/targetSdkVersion [0-9]*/targetSdkVersion 34/' "$f"
-            fi
-          done
+          python3 -c '
+          import pathlib, re
+          bg = pathlib.Path("android/build.gradle")
+          if bg.exists():
+              txt = bg.read_text(encoding="utf-8")
+              txt = txt.replace("<latest-version>", "1.9.24")
+              txt = re.sub(r"(ext\.kotlin_version\s*=\s*)[\x27\"][^\x27\"]*[\x27\"]", r"\g<1>\x271.9.24\x27", txt)
+              bg.write_text(txt, encoding="utf-8")
+          for p in [pathlib.Path("android/app/build.gradle"), pathlib.Path("android/app/build.gradle.kts")]:
+              if p.exists():
+                  t = p.read_text(encoding="utf-8")
+                  t = re.sub(r"compileSdk\s*=?\s*(flutter\.compileSdkVersion|\d+)", "compileSdk = 34", t)
+                  t = re.sub(r"compileSdkVersion\s+(flutter\.compileSdkVersion|\d+)", "compileSdkVersion 34", t)
+                  t = re.sub(r"targetSdk\s*=?\s*(flutter\.targetSdkVersion|\d+)", "targetSdk = 34", t)
+                  t = re.sub(r"targetSdkVersion\s+(flutter\.targetSdkVersion|\d+)", "targetSdkVersion 34", t)
+                  p.write_text(t, encoding="utf-8")
+          '
 
       - name: Build APK
         run: flutter build apk --debug
