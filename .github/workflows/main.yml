@@ -33,6 +33,9 @@ jobs:
           rm -rf android
           flutter create --platforms=android .
           yes | sdkmanager "platforms;android-34" || true
+          if [ -f "android/build.gradle" ]; then
+            sed -i "s/<latest-version>/1.9.24/g" android/build.gradle
+          fi
           for f in android/app/build.gradle android/app/build.gradle.kts; do
             if [ -f "$f" ]; then
               sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 34/' "$f"
