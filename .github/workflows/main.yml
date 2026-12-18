@@ -2,7 +2,7 @@ name: Build Flutter APK
 
 on:
   push:
-    branches: [ "**" ]
+    branches: [ "main", "master" ]
   workflow_dispatch:
 
 jobs:
@@ -24,23 +24,37 @@ jobs:
         with:
           flutter-version: '3.24.0'
           channel: 'stable'
+          cache: true
+
+      - name: Ensure Android folder exists
+        run: |
+          if [ ! -d "android" ]; then
+            flutter create --platforms=android .
+          fi
 
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Recreate clean Android v2 structure
+      - name: Patch Kotlin version & SDK (safe)
         run: |
-          rm -rf android
-          flutter create --platforms=android .
-          python3 -c '
+          python3 - <<'EOF'
           import pathlib, re
+
           bg = pathlib.Path("android/build.gradle")
           if bg.exists():
               txt = bg.read_text(encoding="utf-8")
               txt = txt.replace("<latest-version>", "1.9.24")
-              txt = re.sub(r"(ext\.kotlin_version\s*=\s*)[\x27\"][^\x27\"]*[\x27\"]", r"\g<1>\x271.9.24\x27", txt)
+              txt = re.sub(
+                  r"(ext\.kotlin_version\s*=\s*)['\"][^'\"]*['\"]",
+                  r"\1'1.9.24'",
+                  txt,
+              )
               bg.write_text(txt, encoding="utf-8")
-          for p in [pathlib.Path("android/app/build.gradle"), pathlib.Path("android/app/build.gradle.kts")]:
+
+          for p in [
+              pathlib.Path("android/app/build.gradle"),
+              pathlib.Path("android/app/build.gradle.kts"),
+          ]:
               if p.exists():
                   t = p.read_text(encoding="utf-8")
                   t = re.sub(r"compileSdk\s*=?\s*(flutter\.compileSdkVersion|\d+)", "compileSdk = 34", t)
@@ -48,7 +62,7 @@ jobs:
                   t = re.sub(r"targetSdk\s*=?\s*(flutter\.targetSdkVersion|\d+)", "targetSdk = 34", t)
                   t = re.sub(r"targetSdkVersion\s+(flutter\.targetSdkVersion|\d+)", "targetSdkVersion 34", t)
                   p.write_text(t, encoding="utf-8")
-          '
+          EOF
 
       - name: Build APK
         run: flutter build apk --debug
@@ -58,3 +72,4 @@ jobs:
         with:
           name: app-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
