@@ -63,6 +63,10 @@ jobs:
                   t = re.sub(r"targetSdkVersion\s+(flutter\.targetSdkVersion|\d+)", "targetSdkVersion 34", t)
                   p.write_text(t, encoding="utf-8")
           EOF
+      - name: Find v1 / duplicate Android files
+        run: |
+          find android -maxdepth 6 -type f | sort
+          grep -rnE "io\.flutter\.app\.|PluginRegistry|registerWith|v1" android/app/src 2>/dev/null || true
 
       - name: Build APK
         run: flutter build apk --debug
