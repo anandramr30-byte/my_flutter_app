@@ -28,8 +28,8 @@ jobs:
 
       - name: Ensure Android folder exists
         run: |
-          if [ ! -d "android" ]; then
-            flutter create --platforms=android .
+          if [ ! -f "android/build.gradle" ] && [ ! -f "android/settings.gradle" ]; then
+            flutter create --platforms=android --org com.example --project-name my_flutter_app .
           fi
 
       - name: Install dependencies
@@ -63,6 +63,7 @@ jobs:
                   t = re.sub(r"targetSdkVersion\s+(flutter\.targetSdkVersion|\d+)", "targetSdkVersion 34", t)
                   p.write_text(t, encoding="utf-8")
           EOF
+
       - name: Find v1 / duplicate Android files
         run: |
           find android -maxdepth 6 -type f | sort
