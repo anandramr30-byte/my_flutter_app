@@ -26,55 +26,102 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Locate Flutter project root
+        id: locate
+        run: |
+          if [ -f "pubspec.yaml" ]; then
+            APP_DIR="."
+          elif [ -f "my_flutter_app/pubspec.yaml" ]; then
+            APP_DIR="my_flutter_app"
+          else
+            APP_DIR="$(dirname "$(find . -maxdepth 3 -name pubspec.yaml | head -n 1)")"
+          fi
+          echo "APP_DIR=${APP_DIR:-.}"
+          echo "app_dir=${APP_DIR:-.}" >> "$GITHUB_OUTPUT"
+
       - name: Ensure Android folder exists
         run: |
-          if [ ! -f "android/build.gradle" ] && [ ! -f "android/settings.gradle" ]; then
-            flutter create --platforms=android --org com.example --project-name my_flutter_app .
+          APP_DIR="${{ steps.locate.outputs.app_dir }}"
+          if [ ! -f "$APP_DIR/android/build.gradle" ] && [ ! -f "$APP_DIR/android/build.gradle.kts" ] && [ ! -f "$APP_DIR/android/settings.gradle" ] && [ ! -f "$APP_DIR/android/settings.gradle.kts" ]; then
+            flutter --working-directory="$APP_DIR" create --platforms=android --org com.example --project-name my_flutter_app .
           fi
 
       - name: Install dependencies
-        run: flutter pub get
+        run: |
+          APP_DIR="${{ steps.locate.outputs.app_dir }}"
+          (cd "$APP_DIR" && flutter pub get)
 
       - name: Patch Kotlin version & SDK (safe)
         run: |
-          python3 - <<'EOF'
-          import pathlib, re
+          APP_DIR="${{ steps.locate.outputs.app_dir }}"
+          APP_DIR="$APP_DIR" python3 - <<'EOF'
+          import os, pathlib, re
 
-          bg = pathlib.Path("android/build.gradle")
-          if bg.exists():
-              txt = bg.read_text(encoding="utf-8")
-              txt = txt.replace("<latest-version>", "1.9.24")
-              txt = re.sub(
+          root = pathlib.Path(os.environ.get("APP_DIR", ".")) / "android"
+          if not root.exists():
+              raise SystemExit(0)
+
+          targets = [
+              root / "build.gradle",
+              root / "build.gradle.kts",
+              root / "settings.gradle",
+              root / "settings.gradle.kts",
+              root / "app" / "build.gradle",
+              root / "app" / "build.gradle.kts",
+          ]
+
+          for p in targets:
+              if not p.exists():
+                  continue
+              t = p.read_text(encoding="utf-8")
+              t = t.replace("<latest-version>", "1.9.24")
+              t = re.sub(
                   r"(ext\.kotlin_version\s*=\s*)['\"][^'\"]*['\"]",
-                  r"\1'1.9.24'",
-                  txt,
+                  r"\g<1>'1.9.24'",
+                  t,
               )
-              bg.write_text(txt, encoding="utf-8")
-
-          for p in [
-              pathlib.Path("android/app/build.gradle"),
-              pathlib.Path("android/app/build.gradle.kts"),
-          ]:
-              if p.exists():
-                  t = p.read_text(encoding="utf-8")
-                  t = re.sub(r"compileSdk\s*=?\s*(flutter\.compileSdkVersion|\d+)", "compileSdk = 34", t)
-                  t = re.sub(r"compileSdkVersion\s+(flutter\.compileSdkVersion|\d+)", "compileSdkVersion 34", t)
-                  t = re.sub(r"targetSdk\s*=?\s*(flutter\.targetSdkVersion|\d+)", "targetSdk = 34", t)
-                  t = re.sub(r"targetSdkVersion\s+(flutter\.targetSdkVersion|\d+)", "targetSdkVersion 34", t)
-                  p.write_text(t, encoding="utf-8")
+              t = re.sub(
+                  r'(id\s*\(\s*["\']org\.jetbrains\.kotlin\.android["\']\s*\)\s*version\s+)["\'][^"\']*["\']',
+                  r'\g<1>"1.9.24"',
+                  t,
+              )
+              t = re.sub(
+                  r"(compileSdk\s*=?\s*)(flutter\.compileSdkVersion|\d+)",
+                  r"\g<1>34",
+                  t,
+              )
+              t = re.sub(
+                  r"(compileSdkVersion\s+)(flutter\.compileSdkVersion|\d+)",
+                  r"\g<1>34",
+                  t,
+              )
+              t = re.sub(
+                  r"(targetSdk\s*=?\s*)(flutter\.targetSdkVersion|\d+)",
+                  r"\g<1>34",
+                  t,
+              )
+              t = re.sub(
+                  r"(targetSdkVersion\s+)(flutter\.targetSdkVersion|\d+)",
+                  r"\g<1>34",
+                  t,
+              )
+              p.write_text(t, encoding="utf-8")
           EOF
 
       - name: Find v1 / duplicate Android files
         run: |
-          find android -maxdepth 6 -type f | sort
-          grep -rnE "io\.flutter\.app\.|PluginRegistry|registerWith|v1" android/app/src 2>/dev/null || true
+          APP_DIR="${{ steps.locate.outputs.app_dir }}"
+          find "$APP_DIR/android" -maxdepth 6 -type f | sort
+          grep -rnE "io\.flutter\.app\.|PluginRegistry|registerWith|v1" "$APP_DIR/android/app/src" 2>/dev/null || true
 
       - name: Build APK
-        run: flutter build apk --debug
+        run: |
+          APP_DIR="${{ steps.locate.outputs.app_dir }}"
+          (cd "$APP_DIR" && flutter build apk --debug)
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          path: ${{ steps.locate.outputs.app_dir }}/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
