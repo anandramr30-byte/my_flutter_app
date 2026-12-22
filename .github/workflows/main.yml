@@ -1,4 +1,4 @@
-name: Build Flutter APK
+name: Build Flutter
 
 on:
   push:
@@ -34,16 +34,21 @@ jobs:
           elif [ -f "my_flutter_app/pubspec.yaml" ]; then
             APP_DIR="my_flutter_app"
           else
-            APP_DIR="$(dirname "$(find . -maxdepth 3 -name pubspec.yaml | head -n 1)")"
+            FOUND="$(find . -maxdepth 3 -name pubspec.yaml | head -n 1)"
+            if [ -n "$FOUND" ]; then
+              APP_DIR="$(dirname "$FOUND")"
+            else
+              APP_DIR="."
+            fi
           fi
-          echo "APP_DIR=${APP_DIR:-.}"
-          echo "app_dir=${APP_DIR:-.}" >> "$GITHUB_OUTPUT"
+          echo "APP_DIR=$APP_DIR"
+          echo "app_dir=$APP_DIR" >> "$GITHUB_OUTPUT"
 
       - name: Ensure Android folder exists
         run: |
           APP_DIR="${{ steps.locate.outputs.app_dir }}"
           if [ ! -f "$APP_DIR/android/build.gradle" ] && [ ! -f "$APP_DIR/android/build.gradle.kts" ] && [ ! -f "$APP_DIR/android/settings.gradle" ] && [ ! -f "$APP_DIR/android/settings.gradle.kts" ]; then
-            flutter --working-directory="$APP_DIR" create --platforms=android --org com.example --project-name my_flutter_app .
+            (cd "$APP_DIR" && flutter create --platforms=android --org com.example --project-name my_flutter_app .)
           fi
 
       - name: Install dependencies
