@@ -34,11 +34,25 @@ jobs:
 
       - name: Set Android SDK 35
         run: |
-          GRADLE_FILE="android/app/build.gradle"
-          if [ -f "my_flutter_app/android/app/build.gradle" ]; then
-            GRADLE_FILE="my_flutter_app/android/app/build.gradle"
-          fi
-          sed -i 's/compileSdk[ =]*[0-9]*/compileSdk = 35/g; s/compileSdk flutter\.compileSdkVersion/compileSdk = 35/g; s/targetSdk[ =]*[0-9]*/targetSdk = 35/g; s/targetSdk flutter\.targetSdkVersion/targetSdk = 35/g' "$GRADLE_FILE"
+          python3 - <<'EOF'
+          import pathlib, re
+
+          candidates = [
+              pathlib.Path("android/app/build.gradle"),
+              pathlib.Path("android/app/build.gradle.kts"),
+              pathlib.Path("my_flutter_app/android/app/build.gradle"),
+              pathlib.Path("my_flutter_app/android/app/build.gradle.kts"),
+          ]
+
+          for p in candidates:
+              if not p.exists():
+                  continue
+              text = p.read_text(encoding="utf-8")
+              text = re.sub(r'(compileSdk(?:\s*=|\s+))\S+.*', r'\g<1>35', text)
+              text = re.sub(r'(targetSdk(?:\s*=|\s+))\S+.*', r'\g<1>35', text)
+              p.write_text(text, encoding="utf-8")
+              print("Updated:", p)
+          EOF
 
       - name: Build APK
         run: flutter build apk --debug
