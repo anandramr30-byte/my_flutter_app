@@ -54,6 +54,11 @@ jobs:
               print("Updated:", p)
           EOF
 
+      - name: Repair Android SDK 35
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+
       - name: Build APK
         run: flutter build apk --debug
 
