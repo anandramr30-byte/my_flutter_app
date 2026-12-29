@@ -32,7 +32,7 @@ jobs:
       - name: Regenerate Android v2
         run: flutter create --platforms=android --org com.example .
 
-        - name: Set Android SDK 34
+      - name: Set Android SDK 34
         run: |
           python3 - <<'EOF'
           import pathlib, re
@@ -54,3 +54,12 @@ jobs:
               print("Updated:", p)
           EOF
 
+      - name: Build APK
+        run: flutter build apk --debug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
