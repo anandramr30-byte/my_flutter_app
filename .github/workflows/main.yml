@@ -32,6 +32,14 @@ jobs:
       - name: Regenerate Android v2
         run: flutter create --platforms=android --org com.example .
 
+      - name: Set Android SDK 35
+        run: |
+          GRADLE_FILE="android/app/build.gradle"
+          if [ -f "my_flutter_app/android/app/build.gradle" ]; then
+            GRADLE_FILE="my_flutter_app/android/app/build.gradle"
+          fi
+          sed -i 's/compileSdk[ =]*[0-9]*/compileSdk = 35/g; s/compileSdk flutter\.compileSdkVersion/compileSdk = 35/g; s/targetSdk[ =]*[0-9]*/targetSdk = 35/g; s/targetSdk flutter\.targetSdkVersion/targetSdk = 35/g' "$GRADLE_FILE"
+
       - name: Build APK
         run: flutter build apk --debug
 
