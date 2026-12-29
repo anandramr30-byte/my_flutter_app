@@ -26,40 +26,80 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Locate Flutter project
+        id: proj
+        run: |
+          if [ -f "pubspec.yaml" ]; then
+            DIR="."
+          elif [ -f "my_flutter_app/pubspec.yaml" ]; then
+            DIR="my_flutter_app"
+          elif [ -f "my_flutter_app/my_flutter_app/pubspec.yaml" ]; then
+            DIR="my_flutter_app/my_flutter_app"
+          else
+            DIR=$(find . -maxdepth 3 -name "pubspec.yaml" -type f | head -n 1 | xargs dirname)
+          fi
+          echo "Project dir: $DIR"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
       - name: Install dependencies
+        working-directory: ${{ steps.proj.outputs.dir }}
         run: flutter pub get
 
       - name: Regenerate Android v2
+        working-directory: ${{ steps.proj.outputs.dir }}
         run: flutter create --platforms=android --org com.example .
 
       - name: Set Android SDK 34
+        working-directory: ${{ steps.proj.outputs.dir }}
         run: |
           python3 - <<'EOF'
           import pathlib, re
 
-          candidates = [
-              pathlib.Path("android/app/build.gradle"),
-              pathlib.Path("android/app/build.gradle.kts"),
-              pathlib.Path("my_flutter_app/android/app/build.gradle"),
-              pathlib.Path("my_flutter_app/android/app/build.gradle.kts"),
-          ]
-
-          for p in candidates:
+          for rel in ["android/app/build.gradle", "android/app/build.gradle.kts"]:
+              p = pathlib.Path(rel)
               if not p.exists():
                   continue
               text = p.read_text(encoding="utf-8")
               text = re.sub(r'(compileSdk(?:\s*=|\s+))\S+.*', r'\g<1>34', text)
               text = re.sub(r'(targetSdk(?:\s*=|\s+))\S+.*', r'\g<1>34', text)
+              text = re.sub(r'(compileSdkVersion\s+)\S+.*', r'\g<1>34', text)
+              text = re.sub(r'(targetSdkVersion\s+)\S+.*', r'\g<1>34', text)
+              p.write_text(text, encoding="utf-8")
+              print("Updated:", p)
+          EOF
+
+      - name: Align Kotlin and AGP
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: |
+          python3 - <<'EOF'
+          import pathlib, re
+
+          files = [
+              "android/settings.gradle",
+              "android/settings.gradle.kts",
+              "android/build.gradle",
+              "android/build.gradle.kts",
+              "android/gradle.properties",
+          ]
+          for rel in files:
+              p = pathlib.Path(rel)
+              if not p.exists():
+                  continue
+              text = p.read_text(encoding="utf-8")
+              text = re.sub(r'(org\.jetbrains\.kotlin\.android["\']?\s*version\s*["\']?)[^"\']+', r'\g<1>1.9.24', text)
+              text = re.sub(r'(kotlin_version\s*=\s*["\']?)[^"\'\s]+', r'\g<1>1.9.24', text)
+              text = re.sub(r'(com\.android\.application["\']?\s*version\s*["\']?)[^"\']+', r'\g<1>8.3.2', text)
               p.write_text(text, encoding="utf-8")
               print("Updated:", p)
           EOF
 
       - name: Build APK
+        working-directory: ${{ steps.proj.outputs.dir }}
         run: flutter build apk --debug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          path: ${{ steps.proj.outputs.dir }}/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
