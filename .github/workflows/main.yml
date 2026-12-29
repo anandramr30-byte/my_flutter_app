@@ -1,3 +1,59 @@
+name: Build Flutter
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Regenerate Android v2
+        run: flutter create --platforms=android --org com.example .
+
+      - name: Set Android SDK 35
+        run: |
+          python3 - <<'EOF'
+          import pathlib, re
+
+          candidates = [
+              pathlib.Path("android/app/build.gradle"),
+              pathlib.Path("android/app/build.gradle.kts"),
+              pathlib.Path("my_flutter_app/android/app/build.gradle"),
+              pathlib.Path("my_flutter_app/android/app/build.gradle.kts"),
+          ]
+
+          for p in candidates:
+              if not p.exists():
+                  continue
+              text = p.read_text(encoding="utf-8")
+              text = re.sub(r'(compileSdk(?:\s*=|\s+))\S+.*', r'\g<1>35', text)
+              text = re.sub(r'(targetSdk(?:\s*=|\s+))\S+.*', r'\g<1>35', text)
+              p.write_text(text, encoding="utf-8")
+              print("Updated:", p)
+          EOF
+
       - name: Repair Android SDK 35
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
@@ -9,3 +65,13 @@
           rm -rf "$SDK_ROOT/platforms/android-35"
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Build APK
+        run: flutter build apk --debug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
