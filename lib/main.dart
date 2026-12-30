@@ -1536,11 +1536,11 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
 Column(
   crossAxisAlignment: CrossAxisAlignment.stretch,
   children: [
-     Row(
+    Row(
       children: [
-        Icon(Icons.auto_awesome, size: 18, color: Color(0xFF2563EB)),
-        SizedBox(width: 6),
-        Text(
+        const Icon(Icons.auto_awesome, size: 18, color: Color(0xFF2563EB)),
+        const SizedBox(width: 6),
+        const Text(
           'Falency',
           style: TextStyle(fontWeight: FontWeight.w600, color: Colors.black87),
         ),
@@ -1549,7 +1549,7 @@ Column(
     const SizedBox(height: 4),
     SelectableText(
       'जवाब यहाँ ब्लैक टेक्स्ट में दिखेगा।',
-      style: TextStyle(color: Colors.black, fontSize: 13.5, height: 1.45),
+      style: const TextStyle(color: Colors.black, fontSize: 13.5, height: 1.45),
     ),
   ],
-)
+),
