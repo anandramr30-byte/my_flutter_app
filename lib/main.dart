@@ -1533,14 +1533,17 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
     );
   }
 }
-child: Column(
+Column(
   crossAxisAlignment: CrossAxisAlignment.stretch,
   children: [
     const Row(
       children: [
         Icon(Icons.auto_awesome, size: 18, color: Color(0xFF2563EB)),
         SizedBox(width: 6),
-        Text('Falency', style: TextStyle(fontWeight: FontWeight.w600, color: Colors.black87)),
+        Text(
+          'Falency',
+          style: TextStyle(fontWeight: FontWeight.w600, color: Colors.black87),
+        ),
       ],
     ),
     const SizedBox(height: 4),
@@ -1549,4 +1552,4 @@ child: Column(
       style: TextStyle(color: Colors.black, fontSize: 13.5, height: 1.45),
     ),
   ],
-),
+)
