@@ -1,13 +1,114 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:camera/camera.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 
 void main() {
   runApp(const FalencyApp());
 }
+
+// ==================== FALENCY API CLIENT (PROXY/BACKEND) ====================
+class FalencyApiClient {
+  FalencyApiClient({
+    required this.baseUrl,
+    this.apiKey,
+  });
+
+  final String baseUrl; // अपना Backend / Proxy URL (जैसे https://your-proxy.example)
+  final String? apiKey; // प्रोडक्शन में खाली रखें; API Key सर्वर पर रखें
+
+  Map<String, String> _jsonHeaders() => {
+        'Content-Type': 'application/json',
+        if (apiKey != null && apiKey!.isNotEmpty) 'Authorization': 'Bearer $apiKey',
+      };
+
+  Future<String> ask(String prompt, {String lang = 'auto'}) async {
+    final res = await http
+        .post(
+          Uri.parse('$baseUrl/api/falency/chat'),
+          headers: _jsonHeaders(),
+          body: jsonEncode({'prompt': prompt, 'lang': lang}),
+        )
+        .timeout(const Duration(seconds: 30));
+
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Chat API error: ${res.statusCode}');
+    }
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    return (data['reply'] ?? data['text'] ?? '').toString().trim();
+  }
+
+  Future<List<int>> editPhoto({
+    required File imageFile,
+    required String prompt,
+  }) async {
+    final req = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/api/falency/image-edit'),
+    );
+    if (apiKey != null && apiKey!.isNotEmpty) {
+      req.headers['Authorization'] = 'Bearer $apiKey';
+    }
+    req.fields['prompt'] = prompt;
+    req.files.add(await http.MultipartFile.fromPath('image', imageFile.path));
+
+    final streamed = await req.send().timeout(const Duration(seconds: 60));
+    final res = await http.Response.fromStream(streamed);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Image API error: ${res.statusCode}');
+    }
+    return res.bodyBytes;
+  }
+
+  Future<String> startVideoJob({
+    required String prompt,
+    File? imageFile,
+  }) async {
+    final req = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/api/falency/video/start'),
+    );
+    if (apiKey != null && apiKey!.isNotEmpty) {
+      req.headers['Authorization'] = 'Bearer $apiKey';
+    }
+    req.fields['prompt'] = prompt;
+    if (imageFile != null) {
+      req.files.add(await http.MultipartFile.fromPath('image', imageFile.path));
+    }
+
+    final streamed = await req.send().timeout(const Duration(seconds: 45));
+    final res = await http.Response.fromStream(streamed);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Video API error: ${res.statusCode}');
+    }
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    return (data['jobId'] ?? '').toString();
+  }
+
+  Future> getVideoStatus(String jobId) async {
+    final res = await http
+        .get(
+          Uri.parse('$baseUrl/api/falency/video/status/$jobId'),
+          headers: _jsonHeaders(),
+        )
+        .timeout(const Duration(seconds: 30));
+
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Video status error: ${res.statusCode}');
+    }
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+}
+
+final FalencyApiClient kFalencyApi = FalencyApiClient(
+  baseUrl: 'https://your-proxy.example',
+);
 
 class FalencyApp extends StatelessWidget {
   const FalencyApp({super.key});
@@ -1005,7 +1106,7 @@ class _GlowWavePainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 22
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18)
-      ..color = const Color(0xFF39FF66).withOpacity(0.35);
+      ..color = const Color(0xFF39FF66).withValues(alpha: 0.35);
 
     canvas.drawCircle(center, size.width * 0.28, auraPaint);
 
@@ -1013,7 +1114,7 @@ class _GlowWavePainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 8
       ..strokeCap = StrokeCap.round
-      ..color = const Color(0xFFFF3B2F).withOpacity(0.78);
+      ..color = const Color(0xFFFF3B2F).withValues(alpha: 0.78);
 
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: size.width * 0.27),
@@ -1026,7 +1127,7 @@ class _GlowWavePainter extends CustomPainter {
     final greenPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.2
-      ..color = const Color(0xFF7CFF8A).withOpacity(0.85);
+      ..color = const Color(0xFF7CFF8A).withValues(alpha: 0.85);
 
     for (int i = -4; i <= 4; i++) {
       final path = Path();
@@ -1225,6 +1326,8 @@ class FalencyMediaStudioPage extends StatefulWidget {
 class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
   late String _activeTab;
   final TextEditingController _promptController = TextEditingController();
+  final TextEditingController _mediaPromptController = TextEditingController();
+
   final List<FalencyChatMessage> _messages = [
     const FalencyChatMessage(
       sender: 'falency',
@@ -1234,12 +1337,15 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
     ),
   ];
   String _selectedMode = 'auto';
+  bool _isBusy = false;
 
   String? _imagePath;
   double _brightness = 0.0;
   int _turns = 0;
 
   String? _videoPath;
+  String? _videoUrl;
+  String? _videoJobStatus;
   double _speed = 1.0;
 
   @override
@@ -1250,16 +1356,18 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
     _videoPath = widget.initialVideoPath;
     if (widget.initialPrompt != null && widget.initialPrompt!.isNotEmpty) {
       _promptController.text = widget.initialPrompt!;
+      _mediaPromptController.text = widget.initialPrompt!;
     }
   }
 
   @override
   void dispose() {
     _promptController.dispose();
+    _mediaPromptController.dispose();
     super.dispose();
   }
 
-  String _generateAnswer(String raw) {
+  String _generateFallbackAnswer(String raw) {
     final lower = raw.toLowerCase();
     final now = DateTime.now();
 
@@ -1277,12 +1385,12 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
     if (raw.contains('नमस्ते') || raw.contains('हेलो') || lower.contains('hi') || lower.contains('hello')) {
       return 'नमस्ते! बताइए आज किस विषय में मदद चाहिए या क्या बनाना है?';
     }
-    return '"$raw" — आपके इस सवाल का उत्तर तैयार है।';
+    return '"$raw" — बैकएंड URL सेट होने पर यहाँ असली API उत्तर आएगा।';
   }
 
-  void _sendMessage() {
+  Future<void> _sendMessage() async {
     final raw = _promptController.text.trim();
-    if (raw.isEmpty) return;
+    if (raw.isEmpty || _isBusy) return;
 
     final lower = raw.toLowerCase();
     String mode = _selectedMode;
@@ -1296,24 +1404,156 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
       }
     }
 
-    String replyText;
-    String tag;
-    if (mode == 'video') {
-      tag = 'VIDEO';
-      replyText = 'Video Creation Queue: "$raw" — वीडियो बनाने का प्रॉम्प्ट तैयार हो गया है।';
-    } else if (mode == 'image') {
-      tag = 'PHOTO';
-      replyText = 'Photo Creation / BG Queue: "$raw" — फ़ोटो/बैकग्राउंड प्रॉम्प्ट तैयार हो गया है।';
-    } else {
-      tag = 'ANSWER';
-      replyText = _generateAnswer(raw);
-    }
-
     setState(() {
       _messages.add(FalencyChatMessage(sender: 'user', text: raw));
-      _messages.add(FalencyChatMessage(sender: 'falency', text: replyText, tag: tag));
       _promptController.clear();
+      _isBusy = true;
     });
+
+    try {
+      if (mode == 'video') {
+        final jobId = await kFalencyApi.startVideoJob(
+          prompt: raw,
+          imageFile: _imagePath != null ? File(_imagePath!) : null,
+        );
+        if (!mounted) return;
+        setState(() {
+          _activeTab = 'video';
+          _videoJobStatus = 'Job started: $jobId';
+          _messages.add(
+            FalencyChatMessage(
+              sender: 'falency',
+              tag: 'VIDEO',
+              text: 'वीडियो जॉब शुरू हो गई है (ID: $jobId)। Video Editor टैब में स्टेटस चेक हो रहा है।',
+            ),
+          );
+        });
+        await _pollVideoJob(jobId);
+      } else if (mode == 'image' && _imagePath != null) {
+        final bytes = await kFalencyApi.editPhoto(
+          imageFile: File(_imagePath!),
+          prompt: raw,
+        );
+        final savedPath = await _saveEditedBytes(bytes);
+        if (!mounted) return;
+        setState(() {
+          _imagePath = savedPath;
+          _activeTab = 'photo';
+          _messages.add(
+            FalencyChatMessage(
+              sender: 'falency',
+              tag: 'PHOTO',
+              text: 'फ़ोटो एडिट हो गई है और Photo Editor में अपडेट कर दी गई है।',
+            ),
+          );
+        });
+      } else {
+        final reply = await kFalencyApi.ask(raw);
+        if (!mounted) return;
+        setState(() {
+          _messages.add(
+            FalencyChatMessage(
+              sender: 'falency',
+              tag: mode == 'image' ? 'PHOTO' : 'ANSWER',
+              text: reply.isNotEmpty ? reply : _generateFallbackAnswer(raw),
+            ),
+          );
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _messages.add(
+          FalencyChatMessage(
+            sender: 'falency',
+            tag: 'ANSWER',
+            text: '${_generateFallbackAnswer(raw)}\n(${e.toString()})',
+          ),
+        );
+      });
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  Future<String> _saveEditedBytes(List<int> bytes) async {
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/falency_edit_${DateTime.now().millisecondsSinceEpoch}.png');
+    await file.writeAsBytes(bytes, flush: true);
+    return file.path;
+  }
+
+  Future<void> _editCurrentPhotoWithApi() async {
+    if (_imagePath == null || _isBusy) return;
+    final prompt = _mediaPromptController.text.trim().isEmpty
+        ? 'Enhance photo quality cleanly'
+        : _mediaPromptController.text.trim();
+
+    setState(() => _isBusy = true);
+    try {
+      final bytes = await kFalencyApi.editPhoto(
+        imageFile: File(_imagePath!),
+        prompt: prompt,
+      );
+      final savedPath = await _saveEditedBytes(bytes);
+      if (!mounted) return;
+      setState(() => _imagePath = savedPath);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('AI Photo Edit पूरा हुआ')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Photo Edit error: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  Future<void> _startAndPollVideo() async {
+    if (_isBusy) return;
+    final prompt = _mediaPromptController.text.trim().isEmpty
+        ? 'Create a smooth cinematic video'
+        : _mediaPromptController.text.trim();
+
+    setState(() {
+      _isBusy = true;
+      _videoJobStatus = 'Starting job...';
+    });
+
+    try {
+      final jobId = await kFalencyApi.startVideoJob(
+        prompt: prompt,
+        imageFile: _videoPath == null && _imagePath != null ? File(_imagePath!) : null,
+      );
+      if (!mounted) return;
+      setState(() => _videoJobStatus = 'Job ID: $jobId (polling...)');
+      await _pollVideoJob(jobId);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _videoJobStatus = 'Error: $e');
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  Future<void> _pollVideoJob(String jobId) async {
+    for (int i = 0; i < 12; i++) {
+      await Future.delayed(const Duration(seconds: 4));
+      if (!mounted) return;
+      final statusData = await kFalencyApi.getVideoStatus(jobId);
+      final state = (statusData['status'] ?? '').toString();
+      final url = (statusData['videoUrl'] ?? '').toString();
+      if (!mounted) return;
+      setState(() {
+        _videoJobStatus = 'Status: $state';
+        if (url.isNotEmpty) _videoUrl = url;
+      });
+      if (state == 'done' || state == 'completed' || state == 'failed') {
+        break;
+      }
+    }
   }
 
   @override
@@ -1381,6 +1621,28 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
                                 ),
                               ),
                       ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _mediaPromptController,
+                                style: const TextStyle(color: Colors.white),
+                                decoration: const InputDecoration(
+                                  hintText: 'AI Edit प्रॉम्प्ट (जैसे: बैकग्राउंड बदल दो)',
+                                  hintStyle: TextStyle(color: Colors.white54),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            ElevatedButton(
+                              onPressed: (_imagePath == null || _isBusy) ? null : _editCurrentPhotoWithApi,
+                              child: const Text('AI Edit'),
+                            ),
+                          ],
+                        ),
+                      ),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -1401,29 +1663,57 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
                     ],
                   )
                 : _activeTab == 'video'
-                    ? Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.movie_filter_outlined, color: Color(0xFF38BDF8), size: 64),
-                          const SizedBox(height: 12),
-                          Text(
-                            _videoPath == null
-                                ? 'कोई वीडियो नहीं चुना गया'
-                                : _videoPath!.split(RegExp(r'[/\\]')).last,
-                            style: const TextStyle(color: Colors.white),
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            'Speed: ${_speed.toStringAsFixed(1)}x',
-                            style: const TextStyle(color: Colors.white70),
-                          ),
-                          Slider(
-                            value: _speed,
-                            min: 0.5,
-                            max: 2.0,
-                            onChanged: (v) => setState(() => _speed = v),
-                          ),
-                        ],
+                    ? Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.movie_filter_outlined, color: Color(0xFF38BDF8), size: 64),
+                            const SizedBox(height: 12),
+                            Text(
+                              _videoPath == null
+                                  ? 'कोई वीडियो नहीं चुना गया'
+                                  : _videoPath!.split(RegExp(r'[/\\]')).last,
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                            if (_videoJobStatus != null) ...[
+                              const SizedBox(height: 8),
+                              Text(_videoJobStatus!, style: const TextStyle(color: Color(0xFF38BDF8))),
+                            ],
+                            if (_videoUrl != null) ...[
+                              const SizedBox(height: 6),
+                              SelectableText(
+                                _videoUrl!,
+                                style: const TextStyle(color: Colors.greenAccent, fontSize: 12),
+                              ),
+                            ],
+                            const SizedBox(height: 14),
+                            TextField(
+                              controller: _mediaPromptController,
+                              style: const TextStyle(color: Colors.white),
+                              decoration: const InputDecoration(
+                                hintText: 'वीडियो प्रॉम्प्ट लिखें...',
+                                hintStyle: TextStyle(color: Colors.white54),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            ElevatedButton(
+                              onPressed: _isBusy ? null : _startAndPollVideo,
+                              child: const Text('Generate Video'),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'Speed: ${_speed.toStringAsFixed(1)}x',
+                              style: const TextStyle(color: Colors.white70),
+                            ),
+                            Slider(
+                              value: _speed,
+                              min: 0.5,
+                              max: 2.0,
+                              onChanged: (v) => setState(() => _speed = v),
+                            ),
+                          ],
+                        ),
                       )
                     : Padding(
                         padding: const EdgeInsets.all(14),
@@ -1505,6 +1795,11 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
                                 },
                               ),
                             ),
+                            if (_isBusy)
+                              const Padding(
+                                padding: EdgeInsets.only(bottom: 8),
+                                child: LinearProgressIndicator(),
+                              ),
                             Row(
                               children: [
                                 Expanded(
@@ -1520,7 +1815,7 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
                                 ),
                                 IconButton(
                                   icon: const Icon(Icons.send, color: Color(0xFF38BDF8)),
-                                  onPressed: _sendMessage,
+                                  onPressed: _isBusy ? null : _sendMessage,
                                 ),
                               ],
                             ),
@@ -1533,21 +1828,3 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
     );
   }
 }
-Column(
-  crossAxisAlignment: CrossAxisAlignment.stretch,
-  children: [
-    Row(
-      children: [
-        const Icon(Icons.auto_awesome, size: 18, color: Color(0xFF2563EB)),
-        const SizedBox(width: 6),
-        const Text(
-          'Falency',
-          style: TextStyle(fontWeight: FontWeight.w600, color: Colors.black87),
-        ),
-      ],
-    ),
-    const SizedBox(height: 4),
-    const Text(
-  'जवाब यहाँ ब्लैक टेक्स्ट में दिखेगा।',
-  style: TextStyle(color: Colors.black),
-),
