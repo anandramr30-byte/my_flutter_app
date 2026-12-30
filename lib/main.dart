@@ -1533,53 +1533,20 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
     );
   }
 }
-const Text(
-  'SAVED QUERIES',
-  style: TextStyle(
-    fontSize: 12.5,
-    fontWeight: FontWeight.w700,
-    letterSpacing: 0.6,
-    color: Color(0xFF64748B),
-  ),
-),
-Container(
-  margin: const EdgeInsets.only(top: 10, bottom: 16),
-  padding: const EdgeInsets.all(12),
-  decoration: BoxDecoration(
-    color: Colors.white,
-    borderRadius: BorderRadius.circular(16),
-    border: Border.all(color: const Color(0xFFE2E8F0)),
-  ),
-  child: Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Align(
-        alignment: Alignment.centerRight,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: const Color(0xFFE8EEF8),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: const Text(
-            'आपका सवाल या फ़ोटो/वीडियो यहाँ दिखेगा',
-            style: TextStyle(color: Colors.black, fontSize: 13),
-          ),
-        ),
-      ),
-      const SizedBox(height: 10),
-      const Row(
-        children: [
-          Icon(Icons.auto_awesome, size: 18, color: Color(0xFF2563EB)),
-          SizedBox(width: 6),
-          Text('Falency', style: TextStyle(fontWeight: FontWeight.w600, color: Colors.black87)),
-        ],
-      ),
-      const SizedBox(height: 4),
-      const SelectableText(
-        'जवाब यहाँ ब्लैक टेक्स्ट में दिखेगा।',
-        style: TextStyle(color: Colors.black, fontSize: 13.5, height: 1.45),
-      ),
-    ],
-  ),
+child: Column(
+  crossAxisAlignment: CrossAxisAlignment.stretch,
+  children: [
+    const Row(
+      children: [
+        Icon(Icons.auto_awesome, size: 18, color: Color(0xFF2563EB)),
+        SizedBox(width: 6),
+        Text('Falency', style: TextStyle(fontWeight: FontWeight.w600, color: Colors.black87)),
+      ],
+    ),
+    const SizedBox(height: 4),
+    SelectableText(
+      'जवाब यहाँ ब्लैक टेक्स्ट में दिखेगा।',
+      style: TextStyle(color: Colors.black, fontSize: 13.5, height: 1.45),
+    ),
+  ],
 ),
