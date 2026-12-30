@@ -1533,3 +1533,292 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
     );
   }
 }
+// ==================== 6. INLINE GEMINI-STYLE CHAT + AUDIO ====================
+enum MediaKind { none, image, video }
+
+class FalencyMsg {
+  final String id;
+  final bool isUser;
+  final String? text;
+  final String? filePath;
+  final MediaKind mediaKind;
+  final String langCode;
+
+  FalencyMsg({
+    required this.id,
+    required this.isUser,
+    this.text,
+    this.filePath,
+    this.mediaKind = MediaKind.none,
+    this.langCode = 'hi-IN',
+  });
+}
+
+class FalencyInlineChatPage extends StatefulWidget {
+  const FalencyInlineChatPage({super.key});
+
+  @override
+  State<FalencyInlineChatPage> createState() => _FalencyInlineChatPageState();
+}
+
+class _FalencyInlineChatPageState extends State<FalencyInlineChatPage> {
+  final ImagePicker _picker = ImagePicker();
+  final TextEditingController _textCtrl = TextEditingController();
+  final ScrollController _scrollCtrl = ScrollController();
+
+  final List<FalencyMsg> _messages = [];
+  String? _draftPath;
+  MediaKind _draftKind = MediaKind.none;
+  String _selectedLang = 'hi-IN';
+
+  Future<void> _openMediaSheet() async {
+    await showModalBottomSheet(
+      context: context,
+      builder: (_) => SafeArea(
+        child: Wrap(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo),
+              title: const Text('Photo (Gallery)'),
+              onTap: () async {
+                Navigator.pop(context);
+                final x = await _picker.pickImage(source: ImageSource.gallery);
+                if (x != null) {
+                  setState(() {
+                    _draftPath = x.path;
+                    _draftKind = MediaKind.image;
+                  });
+                }
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.videocam),
+              title: const Text('Video (Gallery)'),
+              onTap: () async {
+                Navigator.pop(context);
+                final x = await _picker.pickVideo(source: ImageSource.gallery);
+                if (x != null) {
+                  setState(() {
+                    _draftPath = x.path;
+                    _draftKind = MediaKind.video;
+                  });
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _sendInline() {
+    final text = _textCtrl.text.trim();
+    if (text.isEmpty && _draftPath == null) return;
+
+    setState(() {
+      _messages.add(
+        FalencyMsg(
+          id: DateTime.now().microsecondsSinceEpoch.toString(),
+          isUser: true,
+          text: text.isEmpty ? null : text,
+          filePath: _draftPath,
+          mediaKind: _draftKind,
+          langCode: _selectedLang,
+        ),
+      );
+      _messages.add(
+        FalencyMsg(
+          id: '${DateTime.now().microsecondsSinceEpoch}_ai',
+          isUser: false,
+          text: 'आपका मैसेज और मीडिया इसी चैट में जुड़ गया है।',
+          langCode: _selectedLang,
+        ),
+      );
+      _textCtrl.clear();
+      _draftPath = null;
+      _draftKind = MediaKind.none;
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollCtrl.hasClients) {
+        _scrollCtrl.animateTo(
+          _scrollCtrl.position.maxScrollExtent + 180,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _textCtrl.dispose();
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black,
+        elevation: 0,
+        title: const Text('Falency', style: TextStyle(fontWeight: FontWeight.bold)),
+        actions: [
+          DropdownButton<String>(
+            value: _selectedLang,
+            underline: const SizedBox(),
+            items: const [
+              DropdownMenuItem(value: 'hi-IN', child: Text('हिं')),
+              DropdownMenuItem(value: 'en-IN', child: Text('EN')),
+            ],
+            onChanged: (v) {
+              if (v != null) setState(() => _selectedLang = v);
+            },
+          ),
+          const SizedBox(width: 12),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: ListView.builder(
+              controller: _scrollCtrl,
+              padding: const EdgeInsets.all(14),
+              itemCount: _messages.length,
+              itemBuilder: (_, i) {
+                final m = _messages[i];
+                if (m.isUser) {
+                  return Align(
+                    alignment: Alignment.centerRight,
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(vertical: 6),
+                      padding: const EdgeInsets.all(10),
+                      constraints: BoxConstraints(
+                        maxWidth: MediaQuery.of(context).size.width * 0.78,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE8EEF8),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (m.mediaKind == MediaKind.image && m.filePath != null)
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.file(
+                                File(m.filePath!),
+                                height: 190,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          if (m.mediaKind == MediaKind.video && m.filePath != null)
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.black12,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.videocam, color: Colors.black87),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      m.filePath!.split(RegExp(r'[/\\]')).last,
+                                      style: const TextStyle(color: Colors.black),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          if (m.text != null) ...[
+                            if (m.mediaKind != MediaKind.none)
+                              const SizedBox(height: 8),
+                            Text(m.text!, style: const TextStyle(color: Colors.black, fontSize: 15.5)),
+                          ],
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.auto_awesome, color: Color(0xFF2563EB)),
+                      const SizedBox(height: 6),
+                      SelectableText(
+                        m.text ?? '',
+                        style: const TextStyle(
+                          color: Colors.black,
+                          fontSize: 16,
+                          height: 1.55,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+          if (_draftPath != null)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              color: const Color(0xFFF1F3F6),
+              child: Row(
+                children: [
+                  Icon(_draftKind == MediaKind.video ? Icons.videocam : Icons.image),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _draftPath!.split(RegExp(r'[/\\]')).last,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => setState(() {
+                      _draftPath = null;
+                      _draftKind = MediaKind.none;
+                    }),
+                  ),
+                ],
+              ),
+            ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Row(
+                children: [
+                  IconButton(icon: const Icon(Icons.add), onPressed: _openMediaSheet),
+                  Expanded(
+                    child: TextField(
+                      controller: _textCtrl,
+                      onSubmitted: (_) => _sendInline(),
+                      decoration: const InputDecoration(
+                        hintText: 'Ask Falency',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(24)),
+                        ),
+                        contentPadding: EdgeInsets.symmetric(horizontal: 16),
+                      ),
+                    ),
+                  ),
+                  IconButton(icon: const Icon(Icons.send), onPressed: _sendInline),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
