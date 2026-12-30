@@ -1536,7 +1536,7 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
 Column(
   crossAxisAlignment: CrossAxisAlignment.stretch,
   children: [
-    const Row(
+     Row(
       children: [
         Icon(Icons.auto_awesome, size: 18, color: Color(0xFF2563EB)),
         SizedBox(width: 6),
