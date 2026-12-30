@@ -1547,9 +1547,7 @@ Column(
       ],
     ),
     const SizedBox(height: 4),
-    SelectableText(
-      'जवाब यहाँ ब्लैक टेक्स्ट में दिखेगा।',
-      style: const TextStyle(color: Colors.black, fontSize: 13.5, height: 1.45),
-    ),
-  ],
+    const Text(
+  'जवाब यहाँ ब्लैक टेक्स्ट में दिखेगा।',
+  style: TextStyle(color: Colors.black),
 ),
