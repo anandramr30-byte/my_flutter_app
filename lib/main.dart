@@ -90,8 +90,9 @@ class FalencyApiClient {
     final data = jsonDecode(res.body) as Map<String, dynamic>;
     return (data['jobId'] ?? '').toString();
   }
+
   Future> getVideoStatus(String jobId) async {
-  final res = await http
+    final res = await http
         .get(
           Uri.parse('$baseUrl/api/falency/video/status/$jobId'),
           headers: _jsonHeaders(),
