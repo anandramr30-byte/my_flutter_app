@@ -1106,7 +1106,7 @@ class _GlowWavePainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 22
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18)
-      ..color = const Color(0xFF39FF66).withValues(alpha: 0.35);
+      ..color = const Color(0xFF39FF66).withOpacity(0.35);
 
     canvas.drawCircle(center, size.width * 0.28, auraPaint);
 
@@ -1114,7 +1114,7 @@ class _GlowWavePainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 8
       ..strokeCap = StrokeCap.round
-      ..color = const Color(0xFFFF3B2F).withValues(alpha: 0.78);
+      ..color = const Color(0xFFFF3B2F).withOpacity(0.78);
 
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: size.width * 0.27),
@@ -1127,7 +1127,7 @@ class _GlowWavePainter extends CustomPainter {
     final greenPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.2
-      ..color = const Color(0xFF7CFF8A).withValues(alpha: 0.85);
+      ..color = const Color(0xFF7CFF8A).withOpacity(0.85);
 
     for (int i = -4; i <= 4; i++) {
       final path = Path();
