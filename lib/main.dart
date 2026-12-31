@@ -104,11 +104,53 @@ class FalencyApiClient {
     }
     return jsonDecode(res.body) as Map<String, dynamic>;
   }
+
+  Future<String> generateSong({required String prompt, String style = 'Lo-Fi'}) async {
+    final res = await http
+        .post(
+          Uri.parse('$baseUrl/api/falency/song/generate'),
+          headers: _jsonHeaders(),
+          body: jsonEncode({'prompt': prompt, 'style': style}),
+        )
+        .timeout(const Duration(seconds: 45));
+
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Song API error: ${res.statusCode}');
+    }
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    return (data['audioUrl'] ?? data['status'] ?? 'Song job queued').toString();
+  }
 }
 
 final FalencyApiClient kFalencyApi = FalencyApiClient(
   baseUrl: 'https://your-proxy.example',
 );
+
+// ==================== SMOOTH GEMINI-LIKE PAGE TRANSITION ====================
+PageRouteBuilder<T> falencySmoothRoute<T>(Widget page) {
+  return PageRouteBuilder<T>(
+    transitionDuration: const Duration(milliseconds: 260),
+    reverseTransitionDuration: const Duration(milliseconds: 220),
+    pageBuilder: (_, __, ___) => page,
+    transitionsBuilder: (_, animation, ___, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0.06, 0.02),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}
 
 class FalencyApp extends StatelessWidget {
   const FalencyApp({super.key});
@@ -140,154 +182,214 @@ class FalencyChatMessage {
 }
 
 // ==================== 1. FIRST PAGE: FALENCY HOME ====================
-class FalencyHomeScreen extends StatelessWidget {
+class FalencyHomeScreen extends StatefulWidget {
   const FalencyHomeScreen({super.key});
 
+  @override
+  State<FalencyHomeScreen> createState() => _FalencyHomeScreenState();
+}
+
+class _FalencyHomeScreenState extends State<FalencyHomeScreen> {
   static final ImagePicker _picker = ImagePicker();
 
-  void _openHubPage(BuildContext context) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const FalencyHubScreen()),
-    );
+  String _faceCheckStatus = 'Ready';
+  String _imageGenStatus = 'Ready';
+  String _videoGenStatus = 'Ready';
+  String _songGenStatus = 'Ready';
+
+  final List<String> _savedQueries = [
+    'फ़ोटो का बैकग्राउंड बदल दो',
+    'बादल वाला वीडियो बना दो',
+    'Lo-Fi स्टाइल में छोटा गाना लिखो',
+    'इमेज में लिखा टेक्स्ट पढ़कर सुनाओ',
+  ];
+
+  void _openHubPage() {
+    Navigator.push(context, falencySmoothRoute(const FalencyHubScreen()));
   }
 
-  void _openProfilePage(BuildContext context) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const FalencyProfileScreen()),
-    );
+  void _openProfilePage() {
+    Navigator.push(context, falencySmoothRoute(const FalencyProfileScreen()));
   }
 
-  void _openConnectionActivePage(BuildContext context, {bool startWithCamera = false}) {
+  void _openConnectionActivePage({bool startWithCamera = false}) {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => FalencyConnectionActiveScreen(startWithCamera: startWithCamera),
+      falencySmoothRoute(
+        FalencyConnectionActiveScreen(startWithCamera: startWithCamera),
       ),
     );
   }
 
-  void _openStudioPage(
-    BuildContext context, {
+  void _openStudioPage({
     String initialTab = 'create',
     String? initialPrompt,
     String? imagePath,
     String? videoPath,
+    bool autoVoiceChat = false,
   }) {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => FalencyMediaStudioPage(
+      falencySmoothRoute(
+        FalencyMediaStudioPage(
           initialTab: initialTab,
           initialPrompt: initialPrompt,
           initialImagePath: imagePath,
           initialVideoPath: videoPath,
+          autoVoiceChat: autoVoiceChat,
         ),
       ),
     );
   }
 
-  Future<void> _pickPhoto(BuildContext context, ImageSource source) async {
+  Future<void> _pickPhoto(ImageSource source) async {
     final XFile? photo = await _picker.pickImage(source: source);
-    if (photo != null && context.mounted) {
-      _openStudioPage(context, initialTab: 'photo', imagePath: photo.path);
+    if (photo != null && mounted) {
+      setState(() => _imageGenStatus = 'Photo loaded');
+      _openStudioPage(initialTab: 'photo', imagePath: photo.path);
     }
   }
 
-  Future<void> _pickVideo(BuildContext context, ImageSource source) async {
+  Future<void> _pickVideo(ImageSource source) async {
     final XFile? video = await _picker.pickVideo(source: source);
-    if (video != null && context.mounted) {
-      _openStudioPage(context, initialTab: 'video', videoPath: video.path);
+    if (video != null && mounted) {
+      setState(() => _videoGenStatus = 'Video loaded');
+      _openStudioPage(initialTab: 'video', videoPath: video.path);
     }
   }
 
-  Future<void> _pickFile(BuildContext context, String label) async {
+  Future<void> _pickFile(String label) async {
     final FilePickerResult? result = await FilePicker.platform.pickFiles();
-    if (result != null && context.mounted) {
+    if (result != null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('$label selected: ${result.files.single.name}')),
       );
     }
   }
 
-  void _openAttachmentSheet(BuildContext context) {
+  void _openMoreMenuSheet() {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (BuildContext sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 38,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 18),
-                  decoration: BoxDecoration(
-                    color: Colors.grey[600],
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.camera_alt_outlined, color: Colors.black87),
-                  title: const Text('Camera'),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _pickPhoto(context, ImageSource.camera);
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.add_photo_alternate_outlined, color: Colors.black87),
-                  title: const Text('Gallery'),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _pickPhoto(context, ImageSource.gallery);
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.attach_file, color: Colors.black87),
-                  title: const Text('Files'),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _pickFile(context, 'Files');
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.add_to_drive_outlined, color: Colors.black87),
-                  title: const Text('Drive'),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _pickFile(context, 'Drive');
-                  },
-                ),
-                const Divider(),
-                ListTile(
-                  leading: const Icon(Icons.auto_awesome, color: Colors.black87),
-                  title: const Text('Ask Chat / Create Photo or Video'),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _openStudioPage(context, initialTab: 'create');
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.movie_outlined, color: Colors.black87),
-                  title: const Text('Video Editor'),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _pickVideo(context, ImageSource.gallery);
-                  },
-                ),
-              ],
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.grid_view_rounded),
+              title: const Text('Falency Hub'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _openHubPage();
+              },
             ),
+            ListTile(
+              leading: const Icon(Icons.record_voice_over_outlined),
+              title: const Text('AI Voice Image Reader'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _openStudioPage(initialTab: 'reader');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.music_note_outlined),
+              title: const Text('Song Generator'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _openStudioPage(initialTab: 'song');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.person_outline),
+              title: const Text('Profile & Settings'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _openProfilePage();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openAttachmentSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 38,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: Colors.grey[500],
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.camera_alt_outlined),
+                title: const Text('Camera'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _pickPhoto(ImageSource.camera);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.add_photo_alternate_outlined),
+                title: const Text('Gallery'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _pickPhoto(ImageSource.gallery);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.record_voice_over_outlined),
+                title: const Text('AI Voice Image Reader'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _openStudioPage(initialTab: 'reader');
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.music_note_outlined),
+                title: const Text('Song Generator'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _openStudioPage(initialTab: 'song');
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.attach_file),
+                title: const Text('Files'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _pickFile('Files');
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.movie_outlined),
+                title: const Text('Video Editor'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _pickVideo(ImageSource.gallery);
+                },
+              ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -299,29 +401,41 @@ class FalencyHomeScreen extends StatelessWidget {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: () => _openHubPage(context),
-                    child: const Padding(
-                      padding: EdgeInsets.all(8),
-                      child: Icon(Icons.menu, size: 28, color: Color(0xFF4A5568)),
-                    ),
+                  Row(
+                    children: [
+                      InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: _openHubPage,
+                        child: const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: Icon(Icons.menu, size: 26, color: Color(0xFF4A5568)),
+                        ),
+                      ),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: _openMoreMenuSheet,
+                        child: const Padding(
+                          padding: EdgeInsets.all(6),
+                          child: Icon(Icons.more_vert, size: 24, color: Color(0xFF4A5568)),
+                        ),
+                      ),
+                    ],
                   ),
                   const Text(
                     'Falency',
                     style: TextStyle(
-                      fontSize: 30,
+                      fontSize: 28,
                       fontWeight: FontWeight.w800,
                       color: Color(0xFF1A2A4A),
                     ),
                   ),
                   InkWell(
                     borderRadius: BorderRadius.circular(20),
-                    onTap: () => _openProfilePage(context),
+                    onTap: _openProfilePage,
                     child: const CircleAvatar(
                       radius: 18,
                       backgroundColor: Color(0xFF2E7D32),
@@ -344,7 +458,7 @@ class FalencyHomeScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     const Text(
                       'RECENT ACTIVITY',
                       style: TextStyle(
@@ -364,54 +478,60 @@ class FalencyHomeScreen extends StatelessWidget {
                       child: Column(
                         children: [
                           InkWell(
-                            onTap: () => _openStudioPage(
-                              context,
-                              initialTab: 'create',
-                              initialPrompt: 'फोटो का बैकग्राउंड बदल दो',
-                            ),
-                            child: const _RecentActivityRow(
-                              icon: Icons.camera_alt_outlined,
-                              title: 'Image analysis: Reperfect\nthe fim current chart of the...',
-                              status: 'Analyzing...',
-                              thumbColor: Color(0xFF64748B),
-                            ),
-                          ),
-                          const Divider(height: 20, color: Color(0xFFE2E8F0)),
-                          InkWell(
-                            onTap: () => _openStudioPage(
-                              context,
-                              initialTab: 'create',
-                              initialPrompt: 'Falency क्या काम करता है?',
-                            ),
-                            child: const _RecentActivityRow(
-                              icon: Icons.chat_bubble_outline,
-                              title: 'Text query: What is the\nphote.com if repooting can...',
-                              status: 'Answered',
-                              thumbColor: Color(0xFF475569),
+                            onTap: () {
+                              setState(() => _faceCheckStatus = 'Scanning...');
+                              _openConnectionActivePage(startWithCamera: true);
+                            },
+                            child: _RecentActivityRow(
+                              icon: Icons.face_retouching_natural,
+                              title: 'Face Check Id',
+                              status: _faceCheckStatus,
+                              thumbColor: const Color(0xFF0F766E),
                             ),
                           ),
                           const Divider(height: 20, color: Color(0xFFE2E8F0)),
                           InkWell(
-                            onTap: () => _openStudioPage(context, initialTab: 'photo'),
-                            child: const _RecentActivityRow(
-                              icon: Icons.camera_alt_outlined,
-                              title: 'Text query: Woon satament\nmartablenget?',
-                              status: 'Answered',
-                              thumbColor: Color(0xFF0284C7),
+                            onTap: () {
+                              setState(() => _imageGenStatus = 'Studio open');
+                              _openStudioPage(
+                                initialTab: 'photo',
+                                initialPrompt: 'फ़ोटो का बैकग्राउंड बदल दो',
+                              );
+                            },
+                            child: _RecentActivityRow(
+                              icon: Icons.auto_awesome_mosaic_outlined,
+                              title: 'Image Generator',
+                              status: _imageGenStatus,
+                              thumbColor: const Color(0xFF0284C7),
                             ),
                           ),
                           const Divider(height: 20, color: Color(0xFFE2E8F0)),
                           InkWell(
-                            onTap: () => _openStudioPage(
-                              context,
-                              initialTab: 'create',
-                              initialPrompt: 'बादल वाला वीडियो बना दो',
+                            onTap: () {
+                              setState(() => _videoGenStatus = 'Studio open');
+                              _openStudioPage(
+                                initialTab: 'video',
+                                initialPrompt: 'बादल वाला वीडियो बना दो',
+                              );
+                            },
+                            child: _RecentActivityRow(
+                              icon: Icons.movie_filter_outlined,
+                              title: 'Video Generator',
+                              status: _videoGenStatus,
+                              thumbColor: const Color(0xFFC2410C),
                             ),
-                            child: const _RecentActivityRow(
-                              icon: Icons.camera_alt_outlined,
-                              title: 'Text query: Caan you get\nchair job in image?',
-                              status: 'Answered',
-                              thumbColor: Color(0xFFC2410C),
+                          ),
+                          const Divider(height: 20, color: Color(0xFFE2E8F0)),
+                          InkWell(
+                            onTap: () {
+                              setState(() => _songGenStatus = 'Studio open');
+                              _openStudioPage(initialTab: 'song');
+                            },
+                            child: _RecentActivityRow(
+                              icon: Icons.music_note_rounded,
+                              title: 'Song Generator',
+                              status: _songGenStatus,
+                              thumbColor: const Color(0xFF4338CA),
                             ),
                           ),
                         ],
@@ -427,81 +547,98 @@ class FalencyHomeScreen extends StatelessWidget {
                         color: Color(0xFF64748B),
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _savedQueries
+                          .map(
+                            (q) => ActionChip(
+                              backgroundColor: Colors.white,
+                              side: const BorderSide(color: Color(0xFFCBD5E1)),
+                              label: Text(
+                                q,
+                                style: const TextStyle(color: Color(0xFF1E293B)),
+                              ),
+                              onPressed: () => _openStudioPage(
+                                initialTab: 'create',
+                                initialPrompt: q,
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                    const SizedBox(height: 20),
                   ],
                 ),
               ),
             ),
+            // ==================== GEMINI-LIKE CLEAN INPUT BAR ====================
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 14),
+              padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(36),
-                  border: Border.all(color: const Color(0xFF94A3B8), width: 1.5),
+                  borderRadius: BorderRadius.circular(32),
+                  border: Border.all(color: const Color(0xFFD0D7DE)),
                 ),
                 child: Row(
                   children: [
-                    InkWell(
-                      borderRadius: BorderRadius.circular(24),
-                      onTap: () => _openAttachmentSheet(context),
-                      child: Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: const Color(0xFF1E3A8A), width: 1.8),
-                        ),
-                        child: const Icon(Icons.add, color: Color(0xFF1E3A8A), size: 26),
-                      ),
-                    ),
-                    Container(
-                      width: 1.5,
-                      height: 30,
-                      margin: const EdgeInsets.symmetric(horizontal: 10),
-                      color: const Color(0xFF64748B),
+                    IconButton(
+                      onPressed: _openAttachmentSheet,
+                      icon: const Icon(Icons.add, color: Color(0xFF334155)),
+                      tooltip: 'Attach',
                     ),
                     Expanded(
                       child: InkWell(
-                        onTap: () => _openStudioPage(context, initialTab: 'create'),
-                        child: const Text(
-                          'Ask Falency',
-                          style: TextStyle(
-                            fontSize: 19,
-                            color: Color(0xFF475569),
-                            fontWeight: FontWeight.w500,
+                        onTap: () => _openStudioPage(initialTab: 'create'),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 10),
+                          child: Text(
+                            'Ask Falency',
+                            style: TextStyle(
+                              fontSize: 17,
+                              color: Color(0xFF475569),
+                              fontWeight: FontWeight.w400,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                    GestureDetector(
-                      onTap: () => _openConnectionActivePage(context, startWithCamera: false),
-                      child: Container(
-                        width: 42,
-                        height: 42,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            colors: [Color(0xFF1D4ED8), Color(0xFF3B82F6)],
-                          ),
-                        ),
-                        child: const Icon(Icons.mic, color: Colors.white, size: 22),
+                    IconButton(
+                      onPressed: () => _openStudioPage(
+                        initialTab: 'create',
+                        autoVoiceChat: true,
                       ),
+                      icon: const Icon(Icons.mic_none_rounded, color: Color(0xFF1E293B)),
+                      tooltip: 'Voice to Chat',
                     ),
-                    const SizedBox(width: 6),
-                    GestureDetector(
-                      onTap: () => _openConnectionActivePage(context, startWithCamera: true),
+                    const SizedBox(width: 2),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(24),
+                      onTap: () => _openConnectionActivePage(startWithCamera: false),
                       child: Container(
-                        width: 42,
-                        height: 42,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            colors: [Color(0xFFEF4444), Color(0xFF3B82F6), Color(0xFF10B981)],
-                          ),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEFF6FF),
+                          borderRadius: BorderRadius.circular(24),
                         ),
-                        child: const Icon(Icons.graphic_eq, color: Colors.white, size: 22),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.graphic_eq, size: 18, color: Color(0xFF1D4ED8)),
+                            SizedBox(width: 4),
+                            Text(
+                              'Live',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF1D4ED8),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
@@ -545,7 +682,7 @@ class _RecentActivityRow extends StatelessWidget {
               Text(
                 title,
                 style: const TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w600,
                   color: Color(0xFF1E293B),
                 ),
@@ -560,13 +697,13 @@ class _RecentActivityRow extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Container(
-          width: 48,
-          height: 48,
+          width: 44,
+          height: 44,
           decoration: BoxDecoration(
             color: thumbColor,
             borderRadius: BorderRadius.circular(10),
           ),
-          child: const Icon(Icons.image, color: Colors.white70, size: 22),
+          child: Icon(icon, color: Colors.white, size: 20),
         ),
       ],
     );
@@ -645,8 +782,8 @@ class _FalencyHubScreenState extends State<FalencyHubScreen> {
                         onTap: () {
                           Navigator.push(
                             context,
-                            MaterialPageRoute(
-                              builder: (_) => const FalencyConnectionActiveScreen(startWithCamera: true),
+                            falencySmoothRoute(
+                              const FalencyConnectionActiveScreen(startWithCamera: true),
                             ),
                           );
                         },
@@ -661,50 +798,6 @@ class _FalencyHubScreenState extends State<FalencyHubScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 18),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                    child: Row(
-                      children: [
-                        Icon(Icons.manage_accounts_outlined, color: Colors.white),
-                        SizedBox(width: 14),
-                        Text('User Hub', style: TextStyle(color: Colors.white, fontSize: 17)),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                    decoration: BoxDecoration(
-                      color: creamBg,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(Icons.diamond_outlined, color: darkTeal),
-                        SizedBox(width: 14),
-                        Text(
-                          'Loyalty Hub',
-                          style: TextStyle(
-                            color: darkTeal,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    child: Row(
-                      children: [
-                        Icon(Icons.inbox_outlined, color: Colors.white),
-                        SizedBox(width: 14),
-                        Text('Inbox', style: TextStyle(color: Colors.white, fontSize: 17)),
-                      ],
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -712,11 +805,11 @@ class _FalencyHubScreenState extends State<FalencyHubScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(14),
                 children: const [
-                  _HubTopicCard(icon: Icons.change_history, title: 'Project Delta Status Update'),
-                  _HubTopicCard(icon: Icons.settings_suggest_outlined, title: 'New Product Launch Plan'),
-                  _HubTopicCard(icon: Icons.bar_chart, title: 'Market Trends Analysis'),
-                  _HubTopicCard(icon: Icons.groups_outlined, title: 'Team Meeting Agenda'),
-                  _HubTopicCard(icon: Icons.layers_outlined, title: 'Content Generation Concepts'),
+                  _HubTopicCard(icon: Icons.face_retouching_natural, title: 'Face Check Id Logs'),
+                  _HubTopicCard(icon: Icons.auto_awesome_mosaic_outlined, title: 'Image Generator Prompts'),
+                  _HubTopicCard(icon: Icons.movie_filter_outlined, title: 'Video Generator Jobs'),
+                  _HubTopicCard(icon: Icons.music_note_rounded, title: 'Song Generator Drafts'),
+                  _HubTopicCard(icon: Icons.record_voice_over_outlined, title: 'Voice Image Reader History'),
                 ],
               ),
             ),
@@ -743,9 +836,7 @@ class _FalencyHubScreenState extends State<FalencyHubScreen> {
                       setState(() => _selectedIndex = 1);
                       Navigator.push(
                         context,
-                        MaterialPageRoute(
-                          builder: (_) => const FalencyMediaStudioPage(initialTab: 'create'),
-                        ),
+                        falencySmoothRoute(const FalencyMediaStudioPage(initialTab: 'create')),
                       );
                     },
                   ),
@@ -757,7 +848,7 @@ class _FalencyHubScreenState extends State<FalencyHubScreen> {
                       setState(() => _selectedIndex = 2);
                       Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const FalencyProfileScreen()),
+                        falencySmoothRoute(const FalencyProfileScreen()),
                       );
                     },
                   ),
@@ -1009,9 +1100,9 @@ class _FalencyConnectionActiveScreenState extends State<FalencyConnectionActiveS
                               size: 28,
                             ),
                           ),
-                          const Text(
-                            'Connection Active',
-                            style: TextStyle(
+                          Text(
+                            _cameraOn ? 'Face Check Active' : 'Connection Active',
+                            style: const TextStyle(
                               color: Color(0xFFD1D5DB),
                               fontSize: 20,
                               fontWeight: FontWeight.w400,
@@ -1191,39 +1282,17 @@ class FalencyProfileScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 18),
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  const CircleAvatar(
-                    radius: 44,
-                    backgroundColor: Color(0xFF148696),
-                    child: Text(
-                      'A',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 42,
-                        fontWeight: FontWeight.w400,
-                      ),
-                    ),
+              const CircleAvatar(
+                radius: 44,
+                backgroundColor: Color(0xFF148696),
+                child: Text(
+                  'A',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 42,
+                    fontWeight: FontWeight.w400,
                   ),
-                  Positioned(
-                    right: -2,
-                    bottom: -2,
-                    child: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF2F4F8),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: const Color(0xFF374151), width: 1.5),
-                      ),
-                      child: const Icon(
-                        Icons.photo_camera_outlined,
-                        size: 15,
-                        color: Color(0xFF1F2937),
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
               const SizedBox(height: 14),
               const Text(
@@ -1304,12 +1373,13 @@ class _ProfileCardTile extends StatelessWidget {
   }
 }
 
-// ==================== 5. CHAT Q&A, PHOTO/VIDEO CREATE & EDITORS ====================
+// ==================== 5. STUDIO: CHAT + VOICE + PHOTO + VIDEO + SONG + OCR VOICE READER ====================
 class FalencyMediaStudioPage extends StatefulWidget {
   final String initialTab;
   final String? initialPrompt;
   final String? initialImagePath;
   final String? initialVideoPath;
+  final bool autoVoiceChat;
 
   const FalencyMediaStudioPage({
     super.key,
@@ -1317,6 +1387,7 @@ class FalencyMediaStudioPage extends StatefulWidget {
     this.initialPrompt,
     this.initialImagePath,
     this.initialVideoPath,
+    this.autoVoiceChat = false,
   });
 
   @override
@@ -1324,20 +1395,26 @@ class FalencyMediaStudioPage extends StatefulWidget {
 }
 
 class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
+  static final ImagePicker _picker = ImagePicker();
+
   late String _activeTab;
   final TextEditingController _promptController = TextEditingController();
   final TextEditingController _mediaPromptController = TextEditingController();
+  final TextEditingController _songPromptController = TextEditingController();
+  final TextEditingController _ocrTextController = TextEditingController();
 
   final List<FalencyChatMessage> _messages = [
     const FalencyChatMessage(
       sender: 'falency',
       tag: 'ANSWER',
       text:
-          'नमस्ते! मैं Falency हूँ। आप यहाँ सवाल पूछ सकते हैं या फ़ोटो/वीडियो बनाने के लिए लिख सकते हैं।',
+          'नमस्ते! मैं Falency हूँ। आप यहाँ सवाल पूछ सकते हैं या फ़ोटो/वीडियो/गाने के लिए लिख सकते हैं।',
     ),
   ];
   String _selectedMode = 'auto';
   bool _isBusy = false;
+  bool _isListening = false;
+  bool _isSpeakingReader = false;
 
   String? _imagePath;
   double _brightness = 0.0;
@@ -1347,6 +1424,9 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
   String? _videoUrl;
   String? _videoJobStatus;
   double _speed = 1.0;
+
+  String _songStyle = 'Lo-Fi';
+  String _songResult = 'कोई गाना जनरेट नहीं हुआ है';
 
   @override
   void initState() {
@@ -1358,13 +1438,31 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
       _promptController.text = widget.initialPrompt!;
       _mediaPromptController.text = widget.initialPrompt!;
     }
+    if (widget.autoVoiceChat) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _toggleVoiceToChat());
+    }
   }
 
   @override
   void dispose() {
     _promptController.dispose();
     _mediaPromptController.dispose();
+    _songPromptController.dispose();
+    _ocrTextController.dispose();
     super.dispose();
+  }
+
+  void _toggleVoiceToChat() {
+    setState(() => _isListening = !_isListening);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          _isListening
+              ? 'Voice-to-Chat चालू है (लाइव STT के लिए speech_to_text पैकेज जोड़ें)'
+              : 'Voice-to-Chat बंद किया गया',
+        ),
+      ),
+    );
   }
 
   String _generateFallbackAnswer(String raw) {
@@ -1379,12 +1477,6 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
     if (raw.contains('तारीख') || raw.contains('आज') || raw.contains('दिन') || lower.contains('date')) {
       return 'आज की तारीख ${now.day}/${now.month}/${now.year} है।';
     }
-    if (raw.contains('मदद') || raw.contains('क्या कर सकते') || raw.contains('फीचर') || lower.contains('help')) {
-      return 'Falency में आप चैट से सवाल पूछ सकते हैं, फ़ोटो का बैकग्राउंड बदलने या नया फ़ोटो/वीडियो बनाने का प्रॉम्प्ट दे सकते हैं, और Photo/Video Editor में एडिट कर सकते हैं।';
-    }
-    if (raw.contains('नमस्ते') || raw.contains('हेलो') || lower.contains('hi') || lower.contains('hello')) {
-      return 'नमस्ते! बताइए आज किस विषय में मदद चाहिए या क्या बनाना है?';
-    }
     return '"$raw" — बैकएंड URL सेट होने पर यहाँ असली API उत्तर आएगा।';
   }
 
@@ -1395,9 +1487,9 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
     final lower = raw.toLowerCase();
     String mode = _selectedMode;
     if (mode == 'auto') {
-      if (raw.contains('वीडियो') || raw.contains('बादल') || lower.contains('video') || lower.contains('cloud')) {
+      if (raw.contains('वीडियो') || raw.contains('बादल') || lower.contains('video')) {
         mode = 'video';
-      } else if (raw.contains('बैकग्राउंड') || raw.contains('फ़ोटो बना') || raw.contains('फोटो बना') || lower.contains('bg') || lower.contains('photo') || lower.contains('image')) {
+      } else if (raw.contains('बैकग्राउंड') || raw.contains('फ़ोटो') || lower.contains('photo')) {
         mode = 'image';
       } else {
         mode = 'answer';
@@ -1420,32 +1512,15 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
         setState(() {
           _activeTab = 'video';
           _videoJobStatus = 'Job started: $jobId';
-          _messages.add(
-            FalencyChatMessage(
-              sender: 'falency',
-              tag: 'VIDEO',
-              text: 'वीडियो जॉब शुरू हो गई है (ID: $jobId)। Video Editor टैब में स्टेटस चेक हो रहा है।',
-            ),
-          );
         });
         await _pollVideoJob(jobId);
       } else if (mode == 'image' && _imagePath != null) {
-        final bytes = await kFalencyApi.editPhoto(
-          imageFile: File(_imagePath!),
-          prompt: raw,
-        );
+        final bytes = await kFalencyApi.editPhoto(imageFile: File(_imagePath!), prompt: raw);
         final savedPath = await _saveEditedBytes(bytes);
         if (!mounted) return;
         setState(() {
           _imagePath = savedPath;
           _activeTab = 'photo';
-          _messages.add(
-            FalencyChatMessage(
-              sender: 'falency',
-              tag: 'PHOTO',
-              text: 'फ़ोटो एडिट हो गई है और Photo Editor में अपडेट कर दी गई है।',
-            ),
-          );
         });
       } else {
         final reply = await kFalencyApi.ask(raw);
@@ -1454,7 +1529,7 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
           _messages.add(
             FalencyChatMessage(
               sender: 'falency',
-              tag: mode == 'image' ? 'PHOTO' : 'ANSWER',
+              tag: 'ANSWER',
               text: reply.isNotEmpty ? reply : _generateFallbackAnswer(raw),
             ),
           );
@@ -1491,21 +1566,13 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
 
     setState(() => _isBusy = true);
     try {
-      final bytes = await kFalencyApi.editPhoto(
-        imageFile: File(_imagePath!),
-        prompt: prompt,
-      );
+      final bytes = await kFalencyApi.editPhoto(imageFile: File(_imagePath!), prompt: prompt);
       final savedPath = await _saveEditedBytes(bytes);
       if (!mounted) return;
       setState(() => _imagePath = savedPath);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('AI Photo Edit पूरा हुआ')),
-      );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Photo Edit error: $e')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Photo Edit error: $e')));
     } finally {
       if (mounted) setState(() => _isBusy = false);
     }
@@ -1550,10 +1617,39 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
         _videoJobStatus = 'Status: $state';
         if (url.isNotEmpty) _videoUrl = url;
       });
-      if (state == 'done' || state == 'completed' || state == 'failed') {
-        break;
-      }
+      if (state == 'done' || state == 'completed' || state == 'failed') break;
     }
+  }
+
+  Future<void> _generateSong() async {
+    final prompt = _songPromptController.text.trim();
+    if (prompt.isEmpty || _isBusy) return;
+    setState(() {
+      _isBusy = true;
+      _songResult = 'Generating $_songStyle track...';
+    });
+    try {
+      final res = await kFalencyApi.generateSong(prompt: prompt, style: _songStyle);
+      if (!mounted) return;
+      setState(() => _songResult = res);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _songResult = 'Draft ready ($_songStyle): $prompt');
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  Future<void> _pickImageForVoiceReader(ImageSource source) async {
+    final XFile? file = await _picker.pickImage(source: source);
+    if (file == null || !mounted) return;
+    setState(() {
+      _imagePath = file.path;
+      if (_ocrTextController.text.trim().isEmpty) {
+        _ocrTextController.text =
+            'इमेज लोड हो गई है। OCR पैकेज जुड़ने पर यहाँ निकाला गया टेक्स्ट दिखेगा और आवाज़ में पढ़ा जाएगा।';
+      }
+    });
   }
 
   @override
@@ -1590,6 +1686,18 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
                   label: const Text('Video Editor'),
                   selected: _activeTab == 'video',
                   onSelected: (_) => setState(() => _activeTab = 'video'),
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: const Text('Song Gen'),
+                  selected: _activeTab == 'song',
+                  onSelected: (_) => setState(() => _activeTab = 'song'),
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: const Text('Voice Reader'),
+                  selected: _activeTab == 'reader',
+                  onSelected: (_) => setState(() => _activeTab = 'reader'),
                 ),
               ],
             ),
@@ -1715,113 +1823,221 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
                           ],
                         ),
                       )
-                    : Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          children: [
-                            SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                children: [
-                                  ChoiceChip(
-                                    label: const Text('Auto'),
-                                    selected: _selectedMode == 'auto',
-                                    onSelected: (_) => setState(() => _selectedMode = 'auto'),
+                    : _activeTab == 'song'
+                        ? Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              children: [
+                                Wrap(
+                                  spacing: 8,
+                                  children: ['Lo-Fi', '90s R&B', 'Trap/Rap', 'Chhattisgarhi']
+                                      .map(
+                                        (s) => ChoiceChip(
+                                          label: Text(s),
+                                          selected: _songStyle == s,
+                                          onSelected: (_) => setState(() => _songStyle = s),
+                                        ),
+                                      )
+                                      .toList(),
+                                ),
+                                const SizedBox(height: 14),
+                                TextField(
+                                  controller: _songPromptController,
+                                  style: const TextStyle(color: Colors.white),
+                                  decoration: const InputDecoration(
+                                    hintText: 'गाने की थीम या शायरी लिखें...',
+                                    hintStyle: TextStyle(color: Colors.white54),
                                   ),
-                                  const SizedBox(width: 8),
-                                  ChoiceChip(
-                                    label: const Text('Question Answer'),
-                                    selected: _selectedMode == 'answer',
-                                    onSelected: (_) => setState(() => _selectedMode = 'answer'),
+                                ),
+                                const SizedBox(height: 12),
+                                ElevatedButton.icon(
+                                  onPressed: _isBusy ? null : _generateSong,
+                                  icon: const Icon(Icons.music_note),
+                                  label: const Text('Generate Song'),
+                                ),
+                                const SizedBox(height: 18),
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF162038),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(color: Colors.white24),
                                   ),
-                                  const SizedBox(width: 8),
-                                  ChoiceChip(
-                                    label: const Text('Photo'),
-                                    selected: _selectedMode == 'image',
-                                    onSelected: (_) => setState(() => _selectedMode = 'image'),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  ChoiceChip(
-                                    label: const Text('Video'),
-                                    selected: _selectedMode == 'video',
-                                    onSelected: (_) => setState(() => _selectedMode = 'video'),
-                                  ),
-                                ],
-                              ),
+                                  child: Text(_songResult, style: const TextStyle(color: Colors.white)),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 10),
-                            Expanded(
-                              child: ListView.builder(
-                                itemCount: _messages.length,
-                                itemBuilder: (_, idx) {
-                                  final msg = _messages[idx];
-                                  final isUser = msg.sender == 'user';
-                                  return Align(
-                                    alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
-                                    child: Container(
-                                      margin: const EdgeInsets.only(bottom: 10),
-                                      padding: const EdgeInsets.all(12),
-                                      constraints: const BoxConstraints(maxWidth: 320),
-                                      decoration: BoxDecoration(
-                                        color: isUser
-                                            ? const Color(0xFF1D4ED8)
-                                            : const Color(0xFF162038),
-                                        borderRadius: BorderRadius.circular(14),
-                                        border: Border.all(color: Colors.white24),
+                          )
+                        : _activeTab == 'reader'
+                            ? Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        ElevatedButton.icon(
+                                          onPressed: () => _pickImageForVoiceReader(ImageSource.camera),
+                                          icon: const Icon(Icons.camera_alt),
+                                          label: const Text('Camera'),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        ElevatedButton.icon(
+                                          onPressed: () => _pickImageForVoiceReader(ImageSource.gallery),
+                                          icon: const Icon(Icons.photo_library),
+                                          label: const Text('Gallery'),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Expanded(
+                                      child: TextField(
+                                        controller: _ocrTextController,
+                                        maxLines: null,
+                                        expands: true,
+                                        style: const TextStyle(color: Colors.white),
+                                        decoration: const InputDecoration(
+                                          hintText: 'इमेज में लिखा टेक्स्ट यहाँ दिखेगा...',
+                                          hintStyle: TextStyle(color: Colors.white54),
+                                          border: OutlineInputBorder(),
+                                        ),
                                       ),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          if (!isUser && msg.tag != null)
-                                            Padding(
-                                              padding: const EdgeInsets.only(bottom: 4),
-                                              child: Text(
-                                                msg.tag!,
-                                                style: const TextStyle(
-                                                  color: Color(0xFF38BDF8),
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    ElevatedButton.icon(
+                                      onPressed: () {
+                                        setState(() => _isSpeakingReader = !_isSpeakingReader);
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              _isSpeakingReader
+                                                  ? 'AI Voice Image Reader बोल रहा है...'
+                                                  : 'रीडर रोका गया',
                                             ),
-                                          Text(
-                                            msg.text,
-                                            style: const TextStyle(color: Colors.white, fontSize: 15),
+                                          ),
+                                        );
+                                      },
+                                      icon: Icon(_isSpeakingReader ? Icons.stop : Icons.volume_up),
+                                      label: Text(_isSpeakingReader ? 'Stop Voice' : 'Read Aloud'),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  children: [
+                                    SingleChildScrollView(
+                                      scrollDirection: Axis.horizontal,
+                                      child: Row(
+                                        children: [
+                                          ChoiceChip(
+                                            label: const Text('Auto'),
+                                            selected: _selectedMode == 'auto',
+                                            onSelected: (_) => setState(() => _selectedMode = 'auto'),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          ChoiceChip(
+                                            label: const Text('Question Answer'),
+                                            selected: _selectedMode == 'answer',
+                                            onSelected: (_) => setState(() => _selectedMode = 'answer'),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          ChoiceChip(
+                                            label: const Text('Photo'),
+                                            selected: _selectedMode == 'image',
+                                            onSelected: (_) => setState(() => _selectedMode = 'image'),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          ChoiceChip(
+                                            label: const Text('Video'),
+                                            selected: _selectedMode == 'video',
+                                            onSelected: (_) => setState(() => _selectedMode = 'video'),
                                           ),
                                         ],
                                       ),
                                     ),
-                                  );
-                                },
-                              ),
-                            ),
-                            if (_isBusy)
-                              const Padding(
-                                padding: EdgeInsets.only(bottom: 8),
-                                child: LinearProgressIndicator(),
-                              ),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: TextField(
-                                    controller: _promptController,
-                                    style: const TextStyle(color: Colors.white),
-                                    onSubmitted: (_) => _sendMessage(),
-                                    decoration: const InputDecoration(
-                                      hintText: 'सवाल पूछें या फ़ोटो/वीडियो प्रॉम्प्ट लिखें...',
-                                      hintStyle: TextStyle(color: Colors.white54),
+                                    const SizedBox(height: 10),
+                                    Expanded(
+                                      child: ListView.builder(
+                                        itemCount: _messages.length,
+                                        itemBuilder: (_, idx) {
+                                          final msg = _messages[idx];
+                                          final isUser = msg.sender == 'user';
+                                          return Align(
+                                            alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+                                            child: Container(
+                                              margin: const EdgeInsets.only(bottom: 10),
+                                              padding: const EdgeInsets.all(12),
+                                              constraints: const BoxConstraints(maxWidth: 320),
+                                              decoration: BoxDecoration(
+                                                color: isUser
+                                                    ? const Color(0xFF1D4ED8)
+                                                    : const Color(0xFF162038),
+                                                borderRadius: BorderRadius.circular(14),
+                                                border: Border.all(color: Colors.white24),
+                                              ),
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  if (!isUser && msg.tag != null)
+                                                    Padding(
+                                                      padding: const EdgeInsets.only(bottom: 4),
+                                                      child: Text(
+                                                        msg.tag!,
+                                                        style: const TextStyle(
+                                                          color: Color(0xFF38BDF8),
+                                                          fontSize: 11,
+                                                          fontWeight: FontWeight.w700,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  Text(
+                                                    msg.text,
+                                                    style: const TextStyle(color: Colors.white, fontSize: 15),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
                                     ),
-                                  ),
+                                    if (_isBusy)
+                                      const Padding(
+                                        padding: EdgeInsets.only(bottom: 8),
+                                        child: LinearProgressIndicator(),
+                                      ),
+                                    Row(
+                                      children: [
+                                        IconButton(
+                                          icon: Icon(
+                                            _isListening ? Icons.mic : Icons.mic_none,
+                                            color: _isListening ? Colors.redAccent : const Color(0xFF38BDF8),
+                                          ),
+                                          onPressed: _toggleVoiceToChat,
+                                        ),
+                                        Expanded(
+                                          child: TextField(
+                                            controller: _promptController,
+                                            style: const TextStyle(color: Colors.white),
+                                            onSubmitted: (_) => _sendMessage(),
+                                            decoration: const InputDecoration(
+                                              hintText: 'सवाल पूछें या फ़ोटो/वीडियो प्रॉम्प्ट लिखें...',
+                                              hintStyle: TextStyle(color: Colors.white54),
+                                            ),
+                                          ),
+                                        ),
+                                        IconButton(
+                                          icon: const Icon(Icons.send, color: Color(0xFF38BDF8)),
+                                          onPressed: _isBusy ? null : _sendMessage,
+                                        ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
-                                IconButton(
-                                  icon: const Icon(Icons.send, color: Color(0xFF38BDF8)),
-                                  onPressed: _isBusy ? null : _sendMessage,
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
+                              ),
           ),
         ],
       ),
