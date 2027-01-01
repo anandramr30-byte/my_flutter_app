@@ -13,116 +13,279 @@ void main() {
   runApp(const FalencyApp());
 }
 
+// ==================== STANDALONE CHAT HELPER ====================
+Future<String> sendFalencyChat({
+  required String prompt,
+  String mode = 'auto',
+}) async {
+  const baseUrl = String.fromEnvironment('FALENCY_BASE_URL', defaultValue: '');
+  final cleanPrompt = prompt.trim();
+
+  if (cleanPrompt.isEmpty) {
+    throw Exception('कृपया कोई सवाल या प्रॉम्प्ट लिखें।');
+  }
+  if (baseUrl.trim().isEmpty) {
+    throw Exception('FALENCY_BASE_URL सेट नहीं है।');
+  }
+
+  final normalizedBase = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+  final uri = Uri.tryParse('$normalizedBase/api/falency/chat');
+  if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
+    throw Exception('बैकएंड URL सही नहीं है।');
+  }
+
+  final client = http.Client();
+  try {
+    final res = await client
+        .post(
+          uri,
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode({'prompt': cleanPrompt, 'mode': mode, 'lang': mode}),
+        )
+        .timeout(const Duration(seconds: 25));
+
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('HTTP ${res.statusCode}: सर्वर से उत्तर नहीं मिला।');
+    }
+
+    final data = jsonDecode(res.body);
+    final reply = data is Map<String, dynamic>
+        ? (data['reply'] ?? data['answer'] ?? data['text'] ?? data['message'])
+        : null;
+
+    if (reply is String && reply.trim().isNotEmpty) {
+      return reply.trim();
+    }
+    throw Exception('रिस्पॉन्स फ़ॉर्मेट सही नहीं है।');
+  } on SocketException {
+    throw Exception('नेटवर्क या होस्ट से कनेक्ट नहीं हो पाया।');
+  } on TimeoutException {
+    throw Exception('रिक्वेस्ट टाइमआउट हो गई।');
+  } on FormatException {
+    throw Exception('JSON डेटा पढ़ा नहीं जा सका।');
+  } finally {
+    client.close();
+  }
+}
+
 // ==================== FALENCY API CLIENT (PROXY/BACKEND) ====================
+class FalencyApiException implements Exception {
+  final String message;
+  final int? statusCode;
+
+  const FalencyApiException(this.message, {this.statusCode});
+
+  @override
+  String toString() => message;
+}
+
 class FalencyApiClient {
   FalencyApiClient({
-    required this.baseUrl,
+    required String baseUrl,
     this.apiKey,
-  });
+    http.Client? client,
+  })  : baseUrl = baseUrl.trim().replaceAll(RegExp(r'/+$'), ''),
+        _client = client ?? http.Client();
 
-  final String baseUrl; // अपना Backend / Proxy URL (जैसे https://your-proxy.example)
-  final String? apiKey; // प्रोडक्शन में खाली रखें; API Key सर्वर पर रखें
+  final String baseUrl;
+  final String? apiKey;
+  final http.Client _client;
+
+  Uri _endpoint(String path) {
+    if (baseUrl.isEmpty) {
+      throw const FalencyApiException(
+        'बैकएंड URL सेट नहीं है। --dart-define=FALENCY_BASE_URL=https://... के साथ बिल्ड करें।',
+      );
+    }
+    final uri = Uri.tryParse('$baseUrl$path');
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
+      throw const FalencyApiException('बैकएंड URL का फ़ॉर्मेट सही नहीं है।');
+    }
+    return uri;
+  }
 
   Map<String, String> _jsonHeaders() => {
         'Content-Type': 'application/json',
+        'Accept': 'application/json',
         if (apiKey != null && apiKey!.isNotEmpty) 'Authorization': 'Bearer $apiKey',
       };
 
   Future<String> ask(String prompt, {String lang = 'auto'}) async {
-    final res = await http
-        .post(
-          Uri.parse('$baseUrl/api/falency/chat'),
-          headers: _jsonHeaders(),
-          body: jsonEncode({'prompt': prompt, 'lang': lang}),
-        )
-        .timeout(const Duration(seconds: 30));
-
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw Exception('Chat API error: ${res.statusCode}');
+    final cleanPrompt = prompt.trim();
+    if (cleanPrompt.isEmpty) {
+      throw const FalencyApiException('कृपया कोई सवाल या प्रॉम्प्ट लिखें।');
     }
-    final data = jsonDecode(res.body) as Map<String, dynamic>;
-    return (data['reply'] ?? data['text'] ?? '').toString().trim();
+
+    try {
+      final res = await _client
+          .post(
+            _endpoint('/api/falency/chat'),
+            headers: _jsonHeaders(),
+            body: jsonEncode({'prompt': cleanPrompt, 'lang': lang}),
+          )
+          .timeout(const Duration(seconds: 30));
+
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw FalencyApiException(
+          'Chat API error: ${res.statusCode}',
+          statusCode: res.statusCode,
+        );
+      }
+
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      return (data['reply'] ?? data['text'] ?? data['answer'] ?? '').toString().trim();
+    } on SocketException {
+      throw const FalencyApiException('इंटरनेट या होस्ट से कनेक्ट नहीं हो पा रहा है।');
+    } on TimeoutException {
+      throw const FalencyApiException('रिक्वेस्ट टाइमआउट हो गई।');
+    } on FormatException {
+      throw const FalencyApiException('JSON डेटा पढ़ा नहीं जा सका।');
+    } on FalencyApiException {
+      rethrow;
+    } catch (_) {
+      throw const FalencyApiException('चैट भेजते समय अनपेक्षित त्रुटि आई।');
+    }
   }
 
   Future<List<int>> editPhoto({
     required File imageFile,
     required String prompt,
   }) async {
-    final req = http.MultipartRequest(
-      'POST',
-      Uri.parse('$baseUrl/api/falency/image-edit'),
-    );
-    if (apiKey != null && apiKey!.isNotEmpty) {
-      req.headers['Authorization'] = 'Bearer $apiKey';
-    }
-    req.fields['prompt'] = prompt;
-    req.files.add(await http.MultipartFile.fromPath('image', imageFile.path));
+    try {
+      final req = http.MultipartRequest(
+        'POST',
+        _endpoint('/api/falency/image-edit'),
+      );
+      if (apiKey != null && apiKey!.isNotEmpty) {
+        req.headers['Authorization'] = 'Bearer $apiKey';
+      }
+      req.fields['prompt'] = prompt.trim();
+      req.files.add(await http.MultipartFile.fromPath('image', imageFile.path));
 
-    final streamed = await req.send().timeout(const Duration(seconds: 60));
-    final res = await http.Response.fromStream(streamed);
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw Exception('Image API error: ${res.statusCode}');
+      final streamed = await _client.send(req).timeout(const Duration(seconds: 60));
+      final res = await http.Response.fromStream(streamed);
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw FalencyApiException(
+          'Image API error: ${res.statusCode}',
+          statusCode: res.statusCode,
+        );
+      }
+      return res.bodyBytes;
+    } on SocketException {
+      throw const FalencyApiException('इंटरनेट या होस्ट से कनेक्ट नहीं हो पा रहा है।');
+    } on TimeoutException {
+      throw const FalencyApiException('फ़ोटो एडिट टाइमआउट हो गया।');
+    } on FalencyApiException {
+      rethrow;
+    } catch (_) {
+      throw const FalencyApiException('फ़ोटो एडिट करते समय त्रुटि आई।');
     }
-    return res.bodyBytes;
   }
 
   Future<String> startVideoJob({
     required String prompt,
     File? imageFile,
   }) async {
-    final req = http.MultipartRequest(
-      'POST',
-      Uri.parse('$baseUrl/api/falency/video/start'),
-    );
-    if (apiKey != null && apiKey!.isNotEmpty) {
-      req.headers['Authorization'] = 'Bearer $apiKey';
-    }
-    req.fields['prompt'] = prompt;
-    if (imageFile != null) {
-      req.files.add(await http.MultipartFile.fromPath('image', imageFile.path));
-    }
+    try {
+      final req = http.MultipartRequest(
+        'POST',
+        _endpoint('/api/falency/video/start'),
+      );
+      if (apiKey != null && apiKey!.isNotEmpty) {
+        req.headers['Authorization'] = 'Bearer $apiKey';
+      }
+      req.fields['prompt'] = prompt.trim();
+      if (imageFile != null) {
+        req.files.add(await http.MultipartFile.fromPath('image', imageFile.path));
+      }
 
-    final streamed = await req.send().timeout(const Duration(seconds: 45));
-    final res = await http.Response.fromStream(streamed);
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw Exception('Video API error: ${res.statusCode}');
+      final streamed = await _client.send(req).timeout(const Duration(seconds: 45));
+      final res = await http.Response.fromStream(streamed);
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw FalencyApiException(
+          'Video API error: ${res.statusCode}',
+          statusCode: res.statusCode,
+        );
+      }
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      return (data['jobId'] ?? '').toString();
+    } on SocketException {
+      throw const FalencyApiException('इंटरनेट या होस्ट से कनेक्ट नहीं हो पा रहा है।');
+    } on TimeoutException {
+      throw const FalencyApiException('वीडियो जॉब टाइमआउट हो गया।');
+    } on FormatException {
+      throw const FalencyApiException('वीडियो रिस्पॉन्स पढ़ा नहीं जा सका।');
+    } on FalencyApiException {
+      rethrow;
+    } catch (_) {
+      throw const FalencyApiException('वीडियो जॉब शुरू करते समय त्रुटि आई।');
     }
-    final data = jsonDecode(res.body) as Map<String, dynamic>;
-    return (data['jobId'] ?? '').toString();
   }
-  Future<dynamic> getVideoStatus(String jobId) async {
-    final res = await http
-        .get(
-          Uri.parse('$baseUrl/api/falency/video/status/$jobId'),
-          headers: _jsonHeaders(),
-        )
-        .timeout(const Duration(seconds: 30));
 
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw Exception('Video status error: ${res.statusCode}');
+  Future> getVideoStatus(String jobId) async {
+    try {
+      final res = await _client
+          .get(
+            _endpoint('/api/falency/video/status/$jobId'),
+            headers: _jsonHeaders(),
+          )
+          .timeout(const Duration(seconds: 30));
+
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw FalencyApiException(
+          'Video status error: ${res.statusCode}',
+          statusCode: res.statusCode,
+        );
+      }
+      return jsonDecode(res.body) as Map<String, dynamic>;
+    } on SocketException {
+      throw const FalencyApiException('नेटवर्क कनेक्शन टूट गया।');
+    } on TimeoutException {
+      throw const FalencyApiException('वीडियो स्टेटस टाइमआउट हो गया।');
+    } on FormatException {
+      throw const FalencyApiException('वीडियो स्टेटस डेटा पढ़ा नहीं जा सका।');
+    } on FalencyApiException {
+      rethrow;
     }
-    return jsonDecode(res.body) as Map<String, dynamic>;
   }
 
   Future<String> generateSong({required String prompt, String style = 'Lo-Fi'}) async {
-    final res = await http
-        .post(
-          Uri.parse('$baseUrl/api/falency/song/generate'),
-          headers: _jsonHeaders(),
-          body: jsonEncode({'prompt': prompt, 'style': style}),
-        )
-        .timeout(const Duration(seconds: 45));
+    try {
+      final res = await _client
+          .post(
+            _endpoint('/api/falency/song/generate'),
+            headers: _jsonHeaders(),
+            body: jsonEncode({'prompt': prompt.trim(), 'style': style}),
+          )
+          .timeout(const Duration(seconds: 45));
 
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw Exception('Song API error: ${res.statusCode}');
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw FalencyApiException(
+          'Song API error: ${res.statusCode}',
+          statusCode: res.statusCode,
+        );
+      }
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      return (data['audioUrl'] ?? data['status'] ?? 'Song job queued').toString();
+    } on SocketException {
+      throw const FalencyApiException('इंटरनेट या होस्ट से कनेक्ट नहीं हो पा रहा है।');
+    } on TimeoutException {
+      throw const FalencyApiException('सॉन्ग जनरेशन टाइमआउट हो गया।');
+    } on FormatException {
+      throw const FalencyApiException('सॉन्ग रिस्पॉन्स पढ़ा नहीं जा सका।');
+    } on FalencyApiException {
+      rethrow;
+    } catch (_) {
+      throw const FalencyApiException('गाना बनाते समय त्रुटि आई।');
     }
-    final data = jsonDecode(res.body) as Map<String, dynamic>;
-    return (data['audioUrl'] ?? data['status'] ?? 'Song job queued').toString();
   }
 }
 
 final FalencyApiClient kFalencyApi = FalencyApiClient(
-  baseUrl: 'https://your-proxy.example',
+  baseUrl: const String.fromEnvironment('FALENCY_BASE_URL', defaultValue: ''),
 );
 
 // ==================== SMOOTH GEMINI-LIKE PAGE TRANSITION ====================
@@ -572,7 +735,6 @@ class _FalencyHomeScreenState extends State<FalencyHomeScreen> {
                 ),
               ),
             ),
-            // ==================== GEMINI-LIKE CLEAN INPUT BAR ====================
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
               child: Container(
@@ -1196,7 +1358,7 @@ class _GlowWavePainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 22
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18)
-      ..color = const Color(0xFF39FF66).withOpacity(0.35);
+      ..color = const Color(0xFF39FF66).withValues(alpha: 0.35);
 
     canvas.drawCircle(center, size.width * 0.28, auraPaint);
 
@@ -1204,7 +1366,7 @@ class _GlowWavePainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 8
       ..strokeCap = StrokeCap.round
-      ..color = const Color(0xFFFF3B2F).withOpacity(0.78);
+      ..color = const Color(0xFFFF3B2F).withValues(alpha: 0.78);
 
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: size.width * 0.27),
@@ -1217,7 +1379,7 @@ class _GlowWavePainter extends CustomPainter {
     final greenPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.2
-      ..color = const Color(0xFF7CFF8A).withOpacity(0.85);
+      ..color = const Color(0xFF7CFF8A).withValues(alpha: 0.85);
 
     for (int i = -4; i <= 4; i++) {
       final path = Path();
@@ -1522,7 +1684,7 @@ class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
           _activeTab = 'photo';
         });
       } else {
-        final reply = await kFalencyApi.ask(raw);
+        final reply = await sendFalencyChat(prompt: raw, mode: mode);
         if (!mounted) return;
         setState(() {
           _messages.add(
