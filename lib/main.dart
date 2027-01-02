@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
 import 'package:camera/camera.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -13,65 +12,52 @@ void main() {
   runApp(const FalencyApp());
 }
 
-// ==================== STANDALONE CHAT HELPER ====================
-Future<String> sendFalencyChat({
-  required String prompt,
-  String mode = 'auto',
-}) async {
-  const baseUrl = String.fromEnvironment('FALENCY_BASE_URL', defaultValue: '');
-  final cleanPrompt = prompt.trim();
+// ==================== SHARED SAVED CHAT STORE ====================
+class SavedChatItem {
+  final String id;
+  final String title;
+  final String preview;
+  final String timeLabel;
+  final List> messages;
 
-  if (cleanPrompt.isEmpty) {
-    throw Exception('कृपया कोई सवाल या प्रॉम्प्ट लिखें।');
-  }
-  if (baseUrl.trim().isEmpty) {
-    throw Exception('FALENCY_BASE_URL सेट नहीं है।');
-  }
+  const SavedChatItem({
+    required this.id,
+    required this.title,
+    required this.preview,
+    required this.timeLabel,
+    required this.messages,
+  });
+}
 
-  final normalizedBase = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
-  final uri = Uri.tryParse('$normalizedBase/api/falency/chat');
-  if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
-    throw Exception('बैकएंड URL सही नहीं है।');
-  }
+class FalencyStore {
+  FalencyStore._();
+  static final FalencyStore instance = FalencyStore._();
 
-  final client = http.Client();
-  try {
-    final res = await client
-        .post(
-          uri,
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-          },
-          body: jsonEncode({'prompt': cleanPrompt, 'mode': mode, 'lang': mode}),
-        )
-        .timeout(const Duration(seconds: 25));
+  final ValueNotifier<List<SavedChatItem>> savedChats =
+      ValueNotifier<List<SavedChatItem>>(<SavedChatItem>[]);
 
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw Exception('HTTP ${res.statusCode}: सर्वर से उत्तर नहीं मिला।');
-    }
+  void addChat({
+    required String title,
+    required String preview,
+    required List> messages,
+  }) {
+    final now = DateTime.now();
+    final hour = now.hour % 12 == 0 ? 12 : now.hour % 12;
+    final minute = now.minute.toString().padLeft(2, '0');
+    final period = now.hour >= 12 ? 'PM' : 'AM';
 
-    final data = jsonDecode(res.body);
-    final reply = data is Map<String, dynamic>
-        ? (data['reply'] ?? data['answer'] ?? data['text'] ?? data['message'])
-        : null;
-
-    if (reply is String && reply.trim().isNotEmpty) {
-      return reply.trim();
-    }
-    throw Exception('रिस्पॉन्स फ़ॉर्मेट सही नहीं है।');
-  } on SocketException {
-    throw Exception('नेटवर्क या होस्ट से कनेक्ट नहीं हो पाया।');
-  } on TimeoutException {
-    throw Exception('रिक्वेस्ट टाइमआउट हो गई।');
-  } on FormatException {
-    throw Exception('JSON डेटा पढ़ा नहीं जा सका।');
-  } finally {
-    client.close();
+    final item = SavedChatItem(
+      id: now.microsecondsSinceEpoch.toString(),
+      title: title.trim().isEmpty ? 'Live Check' : title.trim(),
+      preview: preview.trim(),
+      timeLabel: '$hour:$minute $period',
+      messages: messages,
+    );
+    savedChats.value = [item, ...savedChats.value];
   }
 }
 
-// ==================== FALENCY API CLIENT (PROXY/BACKEND) ====================
+// ==================== FALENCY API CLIENT ====================
 class FalencyApiException implements Exception {
   final String message;
   final int? statusCode;
@@ -97,12 +83,12 @@ class FalencyApiClient {
   Uri _endpoint(String path) {
     if (baseUrl.isEmpty) {
       throw const FalencyApiException(
-        'बैकएंड URL सेट नहीं है। --dart-define=FALENCY_BASE_URL=https://... के साथ बिल्ड करें।',
+        'FALENCY_BASE_URL सेट नहीं है। --dart-define=FALENCY_BASE_URL=https://... के साथ बिल्ड करें।',
       );
     }
     final uri = Uri.tryParse('$baseUrl$path');
     if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
-      throw const FalencyApiException('बैकएंड URL का फ़ॉर्मेट सही नहीं है।');
+      throw const FalencyApiException('बैकएंड URL सही नहीं है।');
     }
     return uri;
   }
@@ -113,10 +99,10 @@ class FalencyApiClient {
         if (apiKey != null && apiKey!.isNotEmpty) 'Authorization': 'Bearer $apiKey',
       };
 
-  Future<String> ask(String prompt, {String lang = 'auto'}) async {
+  Future<String> ask(String prompt, {String mode = 'auto'}) async {
     final cleanPrompt = prompt.trim();
     if (cleanPrompt.isEmpty) {
-      throw const FalencyApiException('कृपया कोई सवाल या प्रॉम्प्ट लिखें।');
+      throw const FalencyApiException('कृपया कोई सवाल लिखें।');
     }
 
     try {
@@ -124,15 +110,12 @@ class FalencyApiClient {
           .post(
             _endpoint('/api/falency/chat'),
             headers: _jsonHeaders(),
-            body: jsonEncode({'prompt': cleanPrompt, 'lang': lang}),
+            body: jsonEncode({'prompt': cleanPrompt, 'mode': mode, 'lang': 'hi'}),
           )
           .timeout(const Duration(seconds: 30));
 
       if (res.statusCode < 200 || res.statusCode >= 300) {
-        throw FalencyApiException(
-          'Chat API error: ${res.statusCode}',
-          statusCode: res.statusCode,
-        );
+        throw FalencyApiException('Chat API error: ${res.statusCode}', statusCode: res.statusCode);
       }
 
       final data = jsonDecode(res.body) as Map<String, dynamic>;
@@ -141,8 +124,6 @@ class FalencyApiClient {
       throw const FalencyApiException('इंटरनेट या होस्ट से कनेक्ट नहीं हो पा रहा है।');
     } on TimeoutException {
       throw const FalencyApiException('रिक्वेस्ट टाइमआउट हो गई।');
-    } on FormatException {
-      throw const FalencyApiException('JSON डेटा पढ़ा नहीं जा सका।');
     } on FalencyApiException {
       rethrow;
     } catch (_) {
@@ -150,136 +131,34 @@ class FalencyApiClient {
     }
   }
 
-  Future<List<int>> editPhoto({
+  Future<String> analyzeCameraFrame({
     required File imageFile,
     required String prompt,
   }) async {
     try {
-      final req = http.MultipartRequest(
-        'POST',
-        _endpoint('/api/falency/image-edit'),
-      );
+      final req = http.MultipartRequest('POST', _endpoint('/api/falency/vision-ask'));
       if (apiKey != null && apiKey!.isNotEmpty) {
         req.headers['Authorization'] = 'Bearer $apiKey';
       }
       req.fields['prompt'] = prompt.trim();
+      req.fields['lang'] = 'hi';
       req.files.add(await http.MultipartFile.fromPath('image', imageFile.path));
 
-      final streamed = await _client.send(req).timeout(const Duration(seconds: 60));
+      final streamed = await _client.send(req).timeout(const Duration(seconds: 40));
       final res = await http.Response.fromStream(streamed);
       if (res.statusCode < 200 || res.statusCode >= 300) {
-        throw FalencyApiException(
-          'Image API error: ${res.statusCode}',
-          statusCode: res.statusCode,
-        );
-      }
-      return res.bodyBytes;
-    } on SocketException {
-      throw const FalencyApiException('इंटरनेट या होस्ट से कनेक्ट नहीं हो पा रहा है।');
-    } on TimeoutException {
-      throw const FalencyApiException('फ़ोटो एडिट टाइमआउट हो गया।');
-    } on FalencyApiException {
-      rethrow;
-    } catch (_) {
-      throw const FalencyApiException('फ़ोटो एडिट करते समय त्रुटि आई।');
-    }
-  }
-
-  Future<String> startVideoJob({
-    required String prompt,
-    File? imageFile,
-  }) async {
-    try {
-      final req = http.MultipartRequest(
-        'POST',
-        _endpoint('/api/falency/video/start'),
-      );
-      if (apiKey != null && apiKey!.isNotEmpty) {
-        req.headers['Authorization'] = 'Bearer $apiKey';
-      }
-      req.fields['prompt'] = prompt.trim();
-      if (imageFile != null) {
-        req.files.add(await http.MultipartFile.fromPath('image', imageFile.path));
-      }
-
-      final streamed = await _client.send(req).timeout(const Duration(seconds: 45));
-      final res = await http.Response.fromStream(streamed);
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        throw FalencyApiException(
-          'Video API error: ${res.statusCode}',
-          statusCode: res.statusCode,
-        );
+        throw FalencyApiException('Vision API error: ${res.statusCode}', statusCode: res.statusCode);
       }
       final data = jsonDecode(res.body) as Map<String, dynamic>;
-      return (data['jobId'] ?? '').toString();
+      return (data['reply'] ?? data['answer'] ?? data['text'] ?? '').toString().trim();
     } on SocketException {
       throw const FalencyApiException('इंटरनेट या होस्ट से कनेक्ट नहीं हो पा रहा है।');
     } on TimeoutException {
-      throw const FalencyApiException('वीडियो जॉब टाइमआउट हो गया।');
-    } on FormatException {
-      throw const FalencyApiException('वीडियो रिस्पॉन्स पढ़ा नहीं जा सका।');
+      throw const FalencyApiException('कैमरा विश्लेषण टाइमआउट हो गया।');
     } on FalencyApiException {
       rethrow;
     } catch (_) {
-      throw const FalencyApiException('वीडियो जॉब शुरू करते समय त्रुटि आई।');
-    }
-  }
-
-  Future> getVideoStatus(String jobId) async {
-    try {
-      final res = await _client
-          .get(
-            _endpoint('/api/falency/video/status/$jobId'),
-            headers: _jsonHeaders(),
-          )
-          .timeout(const Duration(seconds: 30));
-
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        throw FalencyApiException(
-          'Video status error: ${res.statusCode}',
-          statusCode: res.statusCode,
-        );
-      }
-      return jsonDecode(res.body) as Map<String, dynamic>;
-    } on SocketException {
-      throw const FalencyApiException('नेटवर्क कनेक्शन टूट गया।');
-    } on TimeoutException {
-      throw const FalencyApiException('वीडियो स्टेटस टाइमआउट हो गया।');
-    } on FormatException {
-      throw const FalencyApiException('वीडियो स्टेटस डेटा पढ़ा नहीं जा सका।');
-    } on FalencyApiException {
-      rethrow;
-    }
-  }
-
-  Future<String> generateSong({required String prompt, String style = 'Lo-Fi'}) async {
-    try {
-      final res = await _client
-          .post(
-            _endpoint('/api/falency/song/generate'),
-            headers: _jsonHeaders(),
-            body: jsonEncode({'prompt': prompt.trim(), 'style': style}),
-          )
-          .timeout(const Duration(seconds: 45));
-
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        throw FalencyApiException(
-          'Song API error: ${res.statusCode}',
-          statusCode: res.statusCode,
-        );
-      }
-      final data = jsonDecode(res.body) as Map<String, dynamic>;
-      return (data['audioUrl'] ?? data['status'] ?? 'Song job queued').toString();
-    } on SocketException {
-      throw const FalencyApiException('इंटरनेट या होस्ट से कनेक्ट नहीं हो पा रहा है।');
-    } on TimeoutException {
-      throw const FalencyApiException('सॉन्ग जनरेशन टाइमआउट हो गया।');
-    } on FormatException {
-      throw const FalencyApiException('सॉन्ग रिस्पॉन्स पढ़ा नहीं जा सका।');
-    } on FalencyApiException {
-      rethrow;
-    } catch (_) {
-      throw const FalencyApiException('गाना बनाते समय त्रुटि आई।');
+      throw const FalencyApiException('कैमरा फ़्रेम भेजते समय त्रुटि आई।');
     }
   }
 }
@@ -288,25 +167,150 @@ final FalencyApiClient kFalencyApi = FalencyApiClient(
   baseUrl: const String.fromEnvironment('FALENCY_BASE_URL', defaultValue: ''),
 );
 
-// ==================== SMOOTH GEMINI-LIKE PAGE TRANSITION ====================
+// ==================== ROBOT EYES & DUAL LIVE STAGE ====================
+enum LiveMode { camera, robot }
+
+class RobotEyesWidget extends StatefulWidget {
+  final bool speaking;
+  const RobotEyesWidget({super.key, required this.speaking});
+
+  @override
+  State<RobotEyesWidget> createState() => _RobotEyesWidgetState();
+}
+
+class _RobotEyesWidgetState extends State<RobotEyesWidget>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1600),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (_, __) {
+        final eyeHeight = widget.speaking ? 14.0 + (_ctrl.value * 12.0) : 16.0;
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.78),
+            borderRadius: BorderRadius.circular(32),
+            border: Border.all(color: Colors.cyanAccent.withValues(alpha: 0.75), width: 1.5),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _eye(eyeHeight),
+              const SizedBox(width: 24),
+              _eye(eyeHeight),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _eye(double h) => Container(
+        width: 20,
+        height: h,
+        decoration: BoxDecoration(
+          color: Colors.cyanAccent,
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: const [BoxShadow(color: Colors.cyanAccent, blurRadius: 14)],
+        ),
+      );
+}
+
+class DualLiveStage extends StatelessWidget {
+  final LiveMode mode;
+  final bool cameraReady;
+  final Widget? cameraPreview;
+  final bool robotSpeaking;
+  final String estimateText;
+
+  const DualLiveStage({
+    super.key,
+    required this.mode,
+    required this.cameraReady,
+    required this.cameraPreview,
+    required this.robotSpeaking,
+    required this.estimateText,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final showCamera = mode == LiveMode.camera && cameraReady && cameraPreview != null;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: showCamera
+                ? cameraPreview!
+                : Container(
+                    color: const Color(0xFF0B1017),
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          RobotEyesWidget(speaking: robotSpeaking),
+                          const SizedBox(height: 14),
+                          Text(
+                            estimateText,
+                            style: const TextStyle(
+                              color: Colors.cyanAccent,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+        if (showCamera)
+          Positioned(
+            top: 56,
+            left: 12,
+            child: Chip(
+              backgroundColor: Colors.black.withValues(alpha: 0.65),
+              label: Text(
+                robotSpeaking ? 'Robot Speaking' : 'Robot Ready',
+                style: const TextStyle(color: Colors.cyanAccent, fontSize: 12),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 PageRouteBuilder<T> falencySmoothRoute<T>(Widget page) {
   return PageRouteBuilder<T>(
-    transitionDuration: const Duration(milliseconds: 260),
-    reverseTransitionDuration: const Duration(milliseconds: 220),
+    transitionDuration: const Duration(milliseconds: 240),
+    reverseTransitionDuration: const Duration(milliseconds: 200),
     pageBuilder: (_, __, ___) => page,
     transitionsBuilder: (_, animation, ___, child) {
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-      );
+      final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
       return FadeTransition(
         opacity: curved,
         child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0.06, 0.02),
-            end: Offset.zero,
-          ).animate(curved),
+          position: Tween<Offset>(begin: const Offset(0.05, 0.02), end: Offset.zero)
+              .animate(curved),
           child: child,
         ),
       );
@@ -322,28 +326,13 @@ class FalencyApp extends StatelessWidget {
     return MaterialApp(
       title: 'Falency',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        fontFamily: 'sans-serif',
-      ),
+      theme: ThemeData(useMaterial3: true, fontFamily: 'sans-serif'),
       home: const FalencyHomeScreen(),
     );
   }
 }
 
-class FalencyChatMessage {
-  final String sender;
-  final String text;
-  final String? tag;
-
-  const FalencyChatMessage({
-    required this.sender,
-    required this.text,
-    this.tag,
-  });
-}
-
-// ==================== 1. FIRST PAGE: FALENCY HOME ====================
+// ==================== 1. HOME / CHAT ====================
 class FalencyHomeScreen extends StatefulWidget {
   const FalencyHomeScreen({super.key});
 
@@ -353,123 +342,90 @@ class FalencyHomeScreen extends StatefulWidget {
 
 class _FalencyHomeScreenState extends State<FalencyHomeScreen> {
   static final ImagePicker _picker = ImagePicker();
+  final TextEditingController _askController = TextEditingController();
+  final List> _messages = [];
+  bool _sending = false;
 
-  String _faceCheckStatus = 'Ready';
-  String _imageGenStatus = 'Ready';
-  String _videoGenStatus = 'Ready';
-  String _songGenStatus = 'Ready';
+  Future<void> _sendPrompt(String text) async {
+    final prompt = text.trim();
+    if (prompt.isEmpty || _sending) return;
 
-  final List<String> _savedQueries = [
-    'फ़ोटो का बैकग्राउंड बदल दो',
-    'बादल वाला वीडियो बना दो',
-    'Lo-Fi स्टाइल में छोटा गाना लिखो',
-    'इमेज में लिखा टेक्स्ट पढ़कर सुनाओ',
-  ];
+    setState(() {
+      _messages.add({'role': 'user', 'text': prompt});
+      _sending = true;
+    });
+    _askController.clear();
 
-  void _openHubPage() {
-    Navigator.push(context, falencySmoothRoute(const FalencyHubScreen()));
-  }
+    String reply;
+    try {
+      reply = await kFalencyApi.ask(prompt);
+    } catch (e) {
+      reply = e.toString();
+    }
 
-  void _openProfilePage() {
-    Navigator.push(context, falencySmoothRoute(const FalencyProfileScreen()));
-  }
-
-  void _openConnectionActivePage({bool startWithCamera = false}) {
-    Navigator.push(
-      context,
-      falencySmoothRoute(
-        FalencyConnectionActiveScreen(startWithCamera: startWithCamera),
-      ),
+    if (!mounted) return;
+    setState(() {
+      _messages.add({'role': 'bot', 'text': reply});
+      _sending = false;
+    });
+    FalencyStore.instance.addChat(
+      title: prompt,
+      preview: reply,
+      messages: [
+        {'role': 'user', 'text': prompt},
+        {'role': 'bot', 'text': reply},
+      ],
     );
   }
 
-  void _openStudioPage({
-    String initialTab = 'create',
-    String? initialPrompt,
-    String? imagePath,
-    String? videoPath,
-    bool autoVoiceChat = false,
-  }) {
+  void _openLive({bool startFront = false, LiveMode mode = LiveMode.camera}) {
     Navigator.push(
       context,
-      falencySmoothRoute(
-        FalencyMediaStudioPage(
-          initialTab: initialTab,
-          initialPrompt: initialPrompt,
-          initialImagePath: imagePath,
-          initialVideoPath: videoPath,
-          autoVoiceChat: autoVoiceChat,
-        ),
-      ),
+      falencySmoothRoute(FalencyLiveCameraScreen(startFront: startFront, initialMode: mode)),
     );
   }
 
-  Future<void> _pickPhoto(ImageSource source) async {
-    final XFile? photo = await _picker.pickImage(source: source);
-    if (photo != null && mounted) {
-      setState(() => _imageGenStatus = 'Photo loaded');
-      _openStudioPage(initialTab: 'photo', imagePath: photo.path);
-    }
-  }
-
-  Future<void> _pickVideo(ImageSource source) async {
-    final XFile? video = await _picker.pickVideo(source: source);
-    if (video != null && mounted) {
-      setState(() => _videoGenStatus = 'Video loaded');
-      _openStudioPage(initialTab: 'video', videoPath: video.path);
-    }
-  }
-
-  Future<void> _pickFile(String label) async {
-    final FilePickerResult? result = await FilePicker.platform.pickFiles();
-    if (result != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$label selected: ${result.files.single.name}')),
-      );
-    }
-  }
-
-  void _openMoreMenuSheet() {
+  void _openAttachmentSheet() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => SafeArea(
+      builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.grid_view_rounded),
-              title: const Text('Falency Hub'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _openHubPage();
+              leading: const Icon(Icons.camera_alt_outlined),
+              title: const Text('Camera'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                final file = await _picker.pickImage(source: ImageSource.camera);
+                if (file != null) _sendPrompt('कैमरा फ़ोटो का विवरण बताओ');
               },
             ),
             ListTile(
-              leading: const Icon(Icons.record_voice_over_outlined),
-              title: const Text('AI Voice Image Reader'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _openStudioPage(initialTab: 'reader');
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Gallery'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                final file = await _picker.pickImage(source: ImageSource.gallery);
+                if (file != null) _sendPrompt('गैलरी फ़ोटो का विवरण बताओ');
               },
             ),
             ListTile(
-              leading: const Icon(Icons.music_note_outlined),
-              title: const Text('Song Generator'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _openStudioPage(initialTab: 'song');
+              leading: const Icon(Icons.attach_file),
+              title: const Text('Files'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                final res = await FilePicker.platform.pickFiles();
+                if (res != null) _sendPrompt('फ़ाइल पढ़ें: ${res.files.single.name}');
               },
             ),
             ListTile(
-              leading: const Icon(Icons.person_outline),
-              title: const Text('Profile & Settings'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _openProfilePage();
+              leading: const Icon(Icons.add_to_drive_outlined),
+              title: const Text('Drive'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                final res = await FilePicker.platform.pickFiles();
+                if (res != null) _sendPrompt('Drive फ़ाइल पढ़ें: ${res.files.single.name}');
               },
             ),
           ],
@@ -478,81 +434,10 @@ class _FalencyHomeScreenState extends State<FalencyHomeScreen> {
     );
   }
 
-  void _openAttachmentSheet() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 38,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 16),
-                decoration: BoxDecoration(
-                  color: Colors.grey[500],
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.camera_alt_outlined),
-                title: const Text('Camera'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _pickPhoto(ImageSource.camera);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.add_photo_alternate_outlined),
-                title: const Text('Gallery'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _pickPhoto(ImageSource.gallery);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.record_voice_over_outlined),
-                title: const Text('AI Voice Image Reader'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _openStudioPage(initialTab: 'reader');
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.music_note_outlined),
-                title: const Text('Song Generator'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _openStudioPage(initialTab: 'song');
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.attach_file),
-                title: const Text('Files'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _pickFile('Files');
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.movie_outlined),
-                title: const Text('Video Editor'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _pickVideo(ImageSource.gallery);
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+  @override
+  void dispose() {
+    _askController.dispose();
+    super.dispose();
   }
 
   @override
@@ -567,174 +452,65 @@ class _FalencyHomeScreenState extends State<FalencyHomeScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      InkWell(
-                        borderRadius: BorderRadius.circular(10),
-                        onTap: _openHubPage,
-                        child: const Padding(
-                          padding: EdgeInsets.all(8),
-                          child: Icon(Icons.menu, size: 26, color: Color(0xFF4A5568)),
-                        ),
-                      ),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(10),
-                        onTap: _openMoreMenuSheet,
-                        child: const Padding(
-                          padding: EdgeInsets.all(6),
-                          child: Icon(Icons.more_vert, size: 24, color: Color(0xFF4A5568)),
-                        ),
-                      ),
-                    ],
+                  IconButton(
+                    icon: const Icon(Icons.menu),
+                    onPressed: () => Navigator.push(context, falencySmoothRoute(const FalencyHubScreen())),
                   ),
-                  const Text(
-                    'Falency',
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF1A2A4A),
-                    ),
-                  ),
+                  const Text('Falency', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
                   InkWell(
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: _openProfilePage,
+                    onTap: () => Navigator.push(context, falencySmoothRoute(const FalencyProfileScreen())),
                     child: const CircleAvatar(
-                      radius: 18,
                       backgroundColor: Color(0xFF2E7D32),
-                      child: Text(
-                        'A',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+                      child: Text('A', style: TextStyle(color: Colors.white)),
                     ),
                   ),
                 ],
               ),
             ),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 4),
-                    const Text(
-                      'RECENT ACTIVITY',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.6,
-                        color: Color(0xFF64748B),
-                      ),
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Card(
+                    color: Colors.white,
+                    elevation: 0,
+                    child: ListTile(
+                      leading: const Icon(Icons.face_retouching_natural),
+                      title: const Text('Face Check Id'),
+                      subtitle: const Text('Ready'),
+                      onTap: () => _openLive(startFront: true, mode: LiveMode.camera),
                     ),
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(18),
+                  ),
+                  const SizedBox(height: 12),
+                  if (_messages.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 40),
+                      child: Text(
+                        'सवाल पूछें या Live कैमरा/रोबोट खोलें। चैट Hub में सेव होगी।',
+                        textAlign: TextAlign.center,
                       ),
-                      child: Column(
-                        children: [
-                          InkWell(
-                            onTap: () {
-                              setState(() => _faceCheckStatus = 'Scanning...');
-                              _openConnectionActivePage(startWithCamera: true);
-                            },
-                            child: _RecentActivityRow(
-                              icon: Icons.face_retouching_natural,
-                              title: 'Face Check Id',
-                              status: _faceCheckStatus,
-                              thumbColor: const Color(0xFF0F766E),
-                            ),
+                    )
+                  else
+                    ..._messages.map((m) {
+                      final isUser = m['role'] == 'user';
+                      return Align(
+                        alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          constraints: const BoxConstraints(maxWidth: 310),
+                          decoration: BoxDecoration(
+                            color: isUser ? const Color(0xFFDDE5FA) : Colors.white,
+                            borderRadius: BorderRadius.circular(14),
                           ),
-                          const Divider(height: 20, color: Color(0xFFE2E8F0)),
-                          InkWell(
-                            onTap: () {
-                              setState(() => _imageGenStatus = 'Studio open');
-                              _openStudioPage(
-                                initialTab: 'photo',
-                                initialPrompt: 'फ़ोटो का बैकग्राउंड बदल दो',
-                              );
-                            },
-                            child: _RecentActivityRow(
-                              icon: Icons.auto_awesome_mosaic_outlined,
-                              title: 'Image Generator',
-                              status: _imageGenStatus,
-                              thumbColor: const Color(0xFF0284C7),
-                            ),
-                          ),
-                          const Divider(height: 20, color: Color(0xFFE2E8F0)),
-                          InkWell(
-                            onTap: () {
-                              setState(() => _videoGenStatus = 'Studio open');
-                              _openStudioPage(
-                                initialTab: 'video',
-                                initialPrompt: 'बादल वाला वीडियो बना दो',
-                              );
-                            },
-                            child: _RecentActivityRow(
-                              icon: Icons.movie_filter_outlined,
-                              title: 'Video Generator',
-                              status: _videoGenStatus,
-                              thumbColor: const Color(0xFFC2410C),
-                            ),
-                          ),
-                          const Divider(height: 20, color: Color(0xFFE2E8F0)),
-                          InkWell(
-                            onTap: () {
-                              setState(() => _songGenStatus = 'Studio open');
-                              _openStudioPage(initialTab: 'song');
-                            },
-                            child: _RecentActivityRow(
-                              icon: Icons.music_note_rounded,
-                              title: 'Song Generator',
-                              status: _songGenStatus,
-                              thumbColor: const Color(0xFF4338CA),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    const Text(
-                      'SAVED QUERIES',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.6,
-                        color: Color(0xFF64748B),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: _savedQueries
-                          .map(
-                            (q) => ActionChip(
-                              backgroundColor: Colors.white,
-                              side: const BorderSide(color: Color(0xFFCBD5E1)),
-                              label: Text(
-                                q,
-                                style: const TextStyle(color: Color(0xFF1E293B)),
-                              ),
-                              onPressed: () => _openStudioPage(
-                                initialTab: 'create',
-                                initialPrompt: q,
-                              ),
-                            ),
-                          )
-                          .toList(),
-                    ),
-                    const SizedBox(height: 20),
-                  ],
-                ),
+                          child: Text(m['text'] ?? ''),
+                        ),
+                      );
+                    }),
+                ],
               ),
             ),
+            if (_sending) const LinearProgressIndicator(),
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
               child: Container(
@@ -746,61 +522,18 @@ class _FalencyHomeScreenState extends State<FalencyHomeScreen> {
                 ),
                 child: Row(
                   children: [
-                    IconButton(
-                      onPressed: _openAttachmentSheet,
-                      icon: const Icon(Icons.add, color: Color(0xFF334155)),
-                      tooltip: 'Attach',
-                    ),
+                    IconButton(onPressed: _openAttachmentSheet, icon: const Icon(Icons.add)),
                     Expanded(
-                      child: InkWell(
-                        onTap: () => _openStudioPage(initialTab: 'create'),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 10),
-                          child: Text(
-                            'Ask Falency',
-                            style: TextStyle(
-                              fontSize: 17,
-                              color: Color(0xFF475569),
-                              fontWeight: FontWeight.w400,
-                            ),
-                          ),
-                        ),
+                      child: TextField(
+                        controller: _askController,
+                        decoration: const InputDecoration(hintText: 'Ask Falency', border: InputBorder.none),
+                        onSubmitted: _sendPrompt,
                       ),
                     ),
-                    IconButton(
-                      onPressed: () => _openStudioPage(
-                        initialTab: 'create',
-                        autoVoiceChat: true,
-                      ),
-                      icon: const Icon(Icons.mic_none_rounded, color: Color(0xFF1E293B)),
-                      tooltip: 'Voice to Chat',
-                    ),
-                    const SizedBox(width: 2),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(24),
-                      onTap: () => _openConnectionActivePage(startWithCamera: false),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.graphic_eq, size: 18, color: Color(0xFF1D4ED8)),
-                            SizedBox(width: 4),
-                            Text(
-                              'Live',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF1D4ED8),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                    FilledButton.tonalIcon(
+                      onPressed: () => _openLive(mode: LiveMode.camera),
+                      icon: const Icon(Icons.graphic_eq, size: 18),
+                      label: const Text('Live'),
                     ),
                   ],
                 ),
@@ -813,74 +546,9 @@ class _FalencyHomeScreenState extends State<FalencyHomeScreen> {
   }
 }
 
-class _RecentActivityRow extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String status;
-  final Color thumbColor;
-
-  const _RecentActivityRow({
-    required this.icon,
-    required this.title,
-    required this.status,
-    required this.thumbColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        CircleAvatar(
-          radius: 18,
-          backgroundColor: const Color(0xFFE0E7FF),
-          child: Icon(icon, size: 19, color: const Color(0xFF1E3A8A)),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF1E293B),
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                status,
-                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: thumbColor,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(icon, color: Colors.white, size: 20),
-        ),
-      ],
-    );
-  }
-}
-
-// ==================== 2. SECOND PAGE: FALENCY HUB ====================
-class FalencyHubScreen extends StatefulWidget {
+// ==================== 2. HUB (AUTO-SAVED CHATS) ====================
+class FalencyHubScreen extends StatelessWidget {
   const FalencyHubScreen({super.key});
-
-  @override
-  State<FalencyHubScreen> createState() => _FalencyHubScreenState();
-}
-
-class _FalencyHubScreenState extends State<FalencyHubScreen> {
-  int _selectedIndex = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -889,421 +557,201 @@ class _FalencyHubScreenState extends State<FalencyHubScreen> {
 
     return Scaffold(
       backgroundColor: creamBg,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Container(
-              color: darkTeal,
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
-              child: Column(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: creamBg,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(Icons.search, color: Color(0xFF4B6366)),
-                        SizedBox(width: 10),
-                        Text(
-                          'Search all messages',
-                          style: TextStyle(fontSize: 16, color: Color(0xFF5A7275)),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      InkWell(
-                        onTap: () => Navigator.pop(context),
-                        child: Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: creamBg,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Icon(Icons.edit_note, color: darkTeal, size: 24),
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      const Expanded(
-                        child: Text(
-                          'Start Conversation',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                      InkWell(
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            falencySmoothRoute(
-                              const FalencyConnectionActiveScreen(startWithCamera: true),
-                            ),
-                          );
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: Colors.white38),
-                          ),
-                          child: const Icon(Icons.crop_free, color: Colors.white70, size: 22),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(14),
-                children: const [
-                  _HubTopicCard(icon: Icons.face_retouching_natural, title: 'Face Check Id Logs'),
-                  _HubTopicCard(icon: Icons.auto_awesome_mosaic_outlined, title: 'Image Generator Prompts'),
-                  _HubTopicCard(icon: Icons.movie_filter_outlined, title: 'Video Generator Jobs'),
-                  _HubTopicCard(icon: Icons.music_note_rounded, title: 'Song Generator Drafts'),
-                  _HubTopicCard(icon: Icons.record_voice_over_outlined, title: 'Voice Image Reader History'),
-                ],
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              decoration: const BoxDecoration(
-                color: creamBg,
-                border: Border(top: BorderSide(color: Color(0xFFD6D0BE))),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _BottomNavItem(
-                    icon: Icons.grid_view_rounded,
-                    label: 'Hub',
-                    selected: _selectedIndex == 0,
-                    onTap: () => setState(() => _selectedIndex = 0),
-                  ),
-                  _BottomNavItem(
-                    icon: Icons.chat_bubble_outline,
-                    label: 'Practice',
-                    selected: _selectedIndex == 1,
-                    onTap: () {
-                      setState(() => _selectedIndex = 1);
-                      Navigator.push(
-                        context,
-                        falencySmoothRoute(const FalencyMediaStudioPage(initialTab: 'create')),
-                      );
-                    },
-                  ),
-                  _BottomNavItem(
-                    icon: Icons.person_outline,
-                    label: 'Profile',
-                    selected: _selectedIndex == 2,
-                    onTap: () {
-                      setState(() => _selectedIndex = 2);
-                      Navigator.push(
-                        context,
-                        falencySmoothRoute(const FalencyProfileScreen()),
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+      appBar: AppBar(backgroundColor: darkTeal, foregroundColor: Colors.white, title: const Text('Hub — Saved Chats')),
+      body: ValueListenableBuilder<List<SavedChatItem>>(
+        valueListenable: FalencyStore.instance.savedChats,
+        builder: (_, items, __) {
+          if (items.isEmpty) {
+            return const Center(child: Text('कोई सेव्ड चैट नहीं है। चैट या Live चेक करने पर यहाँ सेव होगा।'));
+          }
+          return ListView.separated(
+            itemCount: items.length,
+            separatorBuilder: (_, __) => const Divider(height: 1),
+            itemBuilder: (_, i) {
+              final c = items[i];
+              return ListTile(
+                title: Text(c.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(c.preview, maxLines: 2, overflow: TextOverflow.ellipsis),
+                trailing: Text(c.timeLabel),
+              );
+            },
+          );
+        },
       ),
     );
   }
 }
 
-class _HubTopicCard extends StatelessWidget {
-  final IconData icon;
-  final String title;
+// ==================== 3. DUAL LIVE CAMERA + ROBOT ====================
+class FalencyLiveCameraScreen extends StatefulWidget {
+  final bool startFront;
+  final LiveMode initialMode;
 
-  const _HubTopicCard({required this.icon, required this.title});
-
-  @override
-  Widget build(BuildContext context) {
-    const darkTeal = Color(0xFF114448);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF7F4EA),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFD5CEBC)),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 18,
-            backgroundColor: darkTeal,
-            child: Icon(icon, color: Colors.white, size: 19),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(
-              title,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: darkTeal,
-              ),
-            ),
-          ),
-          const Icon(Icons.chevron_right, color: darkTeal),
-        ],
-      ),
-    );
-  }
-}
-
-class _BottomNavItem extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _BottomNavItem({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.onTap,
+  const FalencyLiveCameraScreen({
+    super.key,
+    this.startFront = false,
+    this.initialMode = LiveMode.camera,
   });
 
   @override
-  Widget build(BuildContext context) {
-    const darkTeal = Color(0xFF114448);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
-              decoration: BoxDecoration(
-                color: selected ? const Color(0xFFD4E6E5) : Colors.transparent,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Icon(icon, color: darkTeal, size: 24),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: darkTeal,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  State<FalencyLiveCameraScreen> createState() => _FalencyLiveCameraScreenState();
 }
 
-// ==================== 3. CONNECTION ACTIVE LIVE PAGE ====================
-class FalencyConnectionActiveScreen extends StatefulWidget {
-  final bool startWithCamera;
-
-  const FalencyConnectionActiveScreen({super.key, this.startWithCamera = false});
-
-  @override
-  State<FalencyConnectionActiveScreen> createState() => _FalencyConnectionActiveScreenState();
-}
-
-class _FalencyConnectionActiveScreenState extends State<FalencyConnectionActiveScreen>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  late AnimationController _waveController;
-  bool _cameraOn = false;
-  bool _screenShareOn = false;
-  bool _micOn = true;
-
+class _FalencyLiveCameraScreenState extends State<FalencyLiveCameraScreen> {
+  CameraController? _controller;
   List<CameraDescription> _cameras = [];
-  CameraController? _camController;
-  bool _camReady = false;
+  int _camIndex = 0;
+  bool _ready = false;
+  bool _busy = false;
+  late LiveMode _mode;
+  String _question = 'सामने क्या दिख रहा है?';
+  String _answer = 'माइक दबाकर लाइव फ़्रेम पर API से पूछें।';
 
   @override
   void initState() {
     super.initState();
-    _cameraOn = widget.startWithCamera;
-    WidgetsBinding.instance.addObserver(this);
-    _waveController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2400),
-    )..repeat();
-
-    if (_cameraOn) {
-      _enableCamera();
-    }
+    _mode = widget.initialMode;
+    _initCamera();
   }
 
-  Future<void> _enableCamera() async {
+  Future<void> _initCamera() async {
     try {
-      if (_cameras.isEmpty) {
-        _cameras = await availableCameras();
-      }
+      _cameras = await availableCameras();
       if (_cameras.isEmpty) return;
-
-      final ctrl = CameraController(_cameras.first, ResolutionPreset.medium, enableAudio: false);
+      if (widget.startFront) {
+        final i = _cameras.indexWhere((c) => c.lensDirection == CameraLensDirection.front);
+        _camIndex = i >= 0 ? i : 0;
+      }
+      final ctrl = CameraController(_cameras[_camIndex], ResolutionPreset.medium, enableAudio: false);
       await ctrl.initialize();
       if (!mounted) {
         await ctrl.dispose();
         return;
       }
       setState(() {
-        _camController = ctrl;
-        _camReady = true;
+        _controller = ctrl;
+        _ready = true;
       });
-    } catch (_) {
-      if (mounted) setState(() => _camReady = false);
+    } catch (_) {}
+  }
+
+  Future<void> _switchCamera() async {
+    if (_cameras.length < 2) return;
+    _camIndex = (_camIndex + 1) % _cameras.length;
+    await _controller?.dispose();
+    final ctrl = CameraController(_cameras[_camIndex], ResolutionPreset.medium, enableAudio: false);
+    await ctrl.initialize();
+    if (!mounted) {
+      await ctrl.dispose();
+      return;
+    }
+    setState(() {
+      _controller = ctrl;
+      _ready = true;
+      _mode = LiveMode.camera;
+    });
+  }
+
+  Future<void> _askVision(String prompt) async {
+    if (_controller == null || !_ready || _busy) return;
+    setState(() {
+      _busy = true;
+      _question = prompt;
+    });
+    try {
+      final shot = await _controller!.takePicture();
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/live_${DateTime.now().millisecondsSinceEpoch}.jpg');
+      await File(shot.path).copy(file.path);
+      final reply = await kFalencyApi.analyzeCameraFrame(imageFile: file, prompt: prompt);
+      if (mounted) setState(() => _answer = reply);
+    } catch (e) {
+      if (mounted) setState(() => _answer = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _disableCamera() async {
-    final ctrl = _camController;
-    _camController = null;
-    await ctrl?.dispose();
-    if (mounted) setState(() => _camReady = false);
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive) {
-      _disableCamera();
-    } else if (state == AppLifecycleState.resumed && _cameraOn) {
-      _enableCamera();
-    }
+  void _saveAndClose() {
+    FalencyStore.instance.addChat(
+      title: _question,
+      preview: _answer,
+      messages: [
+        {'role': 'user', 'text': _question},
+        {'role': 'bot', 'text': _answer},
+      ],
+    );
+    Navigator.pop(context);
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _waveController.dispose();
-    _camController?.dispose();
+    _controller?.dispose();
     super.dispose();
-  }
-
-  void _toggleCamera() {
-    setState(() => _cameraOn = !_cameraOn);
-    if (_cameraOn) {
-      _enableCamera();
-    } else {
-      _disableCamera();
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF1E222B),
+      backgroundColor: const Color(0xFF0B1017),
       body: SafeArea(
         child: Column(
           children: [
+            Row(
+              children: [
+                const SizedBox(width: 16),
+                const Expanded(child: Text('Connection Active', style: TextStyle(color: Colors.white, fontSize: 18))),
+                IconButton(icon: const Icon(Icons.close, color: Colors.white), onPressed: _saveAndClose),
+              ],
+            ),
             Expanded(
-              child: Container(
-                width: double.infinity,
-                decoration: const BoxDecoration(
-                  borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
-                  gradient: RadialGradient(
-                    center: Alignment(0.0, 0.12),
-                    radius: 0.95,
-                    colors: [
-                      Color(0xFF1F6E3A),
-                      Color(0xFF0C2416),
-                      Color(0xFF07090D),
-                    ],
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: DualLiveStage(
+                      mode: _mode,
+                      cameraReady: _ready,
+                      cameraPreview: _controller != null ? CameraPreview(_controller!) : null,
+                      robotSpeaking: _busy,
+                      estimateText: '~210 cm (approx.) Est.',
+                    ),
                   ),
-                ),
-                child: Stack(
-                  children: [
-                    if (_cameraOn && _camReady && _camController != null)
-                      Positioned.fill(
-                        child: ClipRRect(
-                          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
-                          child: CameraPreview(_camController!),
-                        ),
+                  Positioned(
+                    bottom: 12,
+                    left: 12,
+                    right: 12,
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1E293B).withValues(alpha: 0.94),
+                        borderRadius: BorderRadius.circular(16),
                       ),
-                    if (!_cameraOn)
-                      Positioned.fill(
-                        child: AnimatedBuilder(
-                          animation: _waveController,
-                          builder: (_, __) {
-                            return CustomPaint(
-                              painter: _GlowWavePainter(progress: _waveController.value),
-                            );
-                          },
-                        ),
-                      ),
-                    Positioned(
-                      top: 14,
-                      left: 18,
-                      right: 14,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          InkWell(
-                            onTap: _toggleCamera,
-                            child: Icon(
-                              _cameraOn ? Icons.videocam : Icons.videocam_outlined,
-                              color: Colors.white,
-                              size: 28,
-                            ),
-                          ),
-                          Text(
-                            _cameraOn ? 'Face Check Active' : 'Connection Active',
-                            style: const TextStyle(
-                              color: Color(0xFFD1D5DB),
-                              fontSize: 20,
-                              fontWeight: FontWeight.w400,
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () => Navigator.pop(context),
-                            icon: const Icon(Icons.close, color: Colors.white, size: 28),
-                          ),
+                          Text(_question, style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                          const SizedBox(height: 4),
+                          Text(_answer, style: const TextStyle(color: Colors.white, fontSize: 14)),
                         ],
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+              padding: const EdgeInsets.symmetric(vertical: 14),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  _LiveCircleButton(
-                    bgColor: const Color(0xFF2B303A),
-                    icon: _cameraOn ? Icons.videocam : Icons.videocam_off_outlined,
-                    onTap: _toggleCamera,
+                  IconButton(
+                    icon: Icon(_mode == LiveMode.camera ? Icons.smart_toy : Icons.videocam, color: Colors.white),
+                    onPressed: () => setState(() => _mode = _mode == LiveMode.camera ? LiveMode.robot : LiveMode.camera),
                   ),
-                  _LiveCircleButton(
-                    bgColor: const Color(0xFF2B303A),
-                    icon: _screenShareOn ? Icons.screen_share : Icons.mobile_screen_share_outlined,
-                    onTap: () => setState(() => _screenShareOn = !_screenShareOn),
-                  ),
-                  _LiveCircleButton(
-                    bgColor: const Color(0xFF2B303A),
-                    icon: _micOn ? Icons.mic_none : Icons.mic_off_outlined,
-                    onTap: () => setState(() => _micOn = !_micOn),
-                  ),
-                  _LiveCircleButton(
-                    bgColor: const Color(0xFFD63B2F),
-                    icon: Icons.close,
-                    onTap: () => Navigator.pop(context),
+                  IconButton(icon: const Icon(Icons.cameraswitch, color: Colors.white), onPressed: _switchCamera),
+                  IconButton(
+                    icon: const Icon(Icons.mic, color: Colors.cyanAccent),
+                    onPressed: () => _askVision('सामने क्या दिख रहा है और अनुमानित माप क्या है?'),
                   ),
                 ],
               ),
@@ -1315,893 +763,15 @@ class _FalencyConnectionActiveScreenState extends State<FalencyConnectionActiveS
   }
 }
 
-class _LiveCircleButton extends StatelessWidget {
-  final Color bgColor;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  const _LiveCircleButton({
-    required this.bgColor,
-    required this.icon,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(32),
-      onTap: onTap,
-      child: Container(
-        width: 60,
-        height: 60,
-        decoration: BoxDecoration(
-          color: bgColor,
-          shape: BoxShape.circle,
-        ),
-        child: Icon(icon, color: Colors.white, size: 26),
-      ),
-    );
-  }
-}
-
-class _GlowWavePainter extends CustomPainter {
-  final double progress;
-
-  _GlowWavePainter({required this.progress});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height * 0.54);
-    final phase = progress * 2 * math.pi;
-
-    final auraPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 22
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18)
-      ..color = const Color(0xFF39FF66).withValues(alpha: 0.35);
-
-    canvas.drawCircle(center, size.width * 0.28, auraPaint);
-
-    final redPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 8
-      ..strokeCap = StrokeCap.round
-      ..color = const Color(0xFFFF3B2F).withValues(alpha: 0.78);
-
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: size.width * 0.27),
-      phase + 0.7,
-      1.35,
-      false,
-      redPaint,
-    );
-
-    final greenPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2
-      ..color = const Color(0xFF7CFF8A).withValues(alpha: 0.85);
-
-    for (int i = -4; i <= 4; i++) {
-      final path = Path();
-      final yOffset = i * 6.0;
-      for (double x = 0; x <= size.width; x += 8) {
-        final normX = (x - size.width / 2) / (size.width / 2);
-        final envelope = math.exp(-normX * normX * 2.2);
-        final y = center.dy +
-            yOffset +
-            math.sin(x * 0.032 + phase + i * 0.35) * 28 * envelope;
-        if (x == 0) {
-          path.moveTo(x, y);
-        } else {
-          path.lineTo(x, y);
-        }
-      }
-      canvas.drawPath(path, greenPaint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _GlowWavePainter oldDelegate) {
-    return oldDelegate.progress != progress;
-  }
-}
-
-// ==================== 4. ORIGINAL PROFILE PAGE ('A' LOGO TAP) ====================
+// ==================== 4. PROFILE ====================
 class FalencyProfileScreen extends StatelessWidget {
   const FalencyProfileScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF2F4F8),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          child: Column(
-            children: [
-              SizedBox(
-                height: 40,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    const Text(
-                      'yourname@gmail.com',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFF1F2937),
-                      ),
-                    ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: IconButton(
-                        onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Icons.close, size: 26, color: Color(0xFF1F2937)),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-              const CircleAvatar(
-                radius: 44,
-                backgroundColor: Color(0xFF148696),
-                child: Text(
-                  'A',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 42,
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'Your Name',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w500,
-                  color: Color(0xFF1F2937),
-                ),
-              ),
-              const SizedBox(height: 28),
-              _ProfileCardTile(
-                icon: Icons.settings_outlined,
-                title: 'Settings',
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Settings')),
-                  );
-                },
-              ),
-              const SizedBox(height: 12),
-              _ProfileCardTile(
-                icon: Icons.calendar_today_outlined,
-                title: 'Updates',
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Updates')),
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ProfileCardTile extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final VoidCallback onTap;
-
-  const _ProfileCardTile({
-    required this.icon,
-    required this.title,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: const Color(0xFFFAFBFD),
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-          child: Row(
-            children: [
-              Icon(icon, size: 22, color: const Color(0xFF1F2937)),
-              const SizedBox(width: 16),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 16.5,
-                  fontWeight: FontWeight.w500,
-                  color: Color(0xFF1F2937),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ==================== 5. STUDIO: CHAT + VOICE + PHOTO + VIDEO + SONG + OCR VOICE READER ====================
-class FalencyMediaStudioPage extends StatefulWidget {
-  final String initialTab;
-  final String? initialPrompt;
-  final String? initialImagePath;
-  final String? initialVideoPath;
-  final bool autoVoiceChat;
-
-  const FalencyMediaStudioPage({
-    super.key,
-    this.initialTab = 'create',
-    this.initialPrompt,
-    this.initialImagePath,
-    this.initialVideoPath,
-    this.autoVoiceChat = false,
-  });
-
-  @override
-  State<FalencyMediaStudioPage> createState() => _FalencyMediaStudioPageState();
-}
-
-class _FalencyMediaStudioPageState extends State<FalencyMediaStudioPage> {
-  static final ImagePicker _picker = ImagePicker();
-
-  late String _activeTab;
-  final TextEditingController _promptController = TextEditingController();
-  final TextEditingController _mediaPromptController = TextEditingController();
-  final TextEditingController _songPromptController = TextEditingController();
-  final TextEditingController _ocrTextController = TextEditingController();
-
-  final List<FalencyChatMessage> _messages = [
-    const FalencyChatMessage(
-      sender: 'falency',
-      tag: 'ANSWER',
-      text:
-          'नमस्ते! मैं Falency हूँ। आप यहाँ सवाल पूछ सकते हैं या फ़ोटो/वीडियो/गाने के लिए लिख सकते हैं।',
-    ),
-  ];
-  String _selectedMode = 'auto';
-  bool _isBusy = false;
-  bool _isListening = false;
-  bool _isSpeakingReader = false;
-
-  String? _imagePath;
-  double _brightness = 0.0;
-  int _turns = 0;
-
-  String? _videoPath;
-  String? _videoUrl;
-  String? _videoJobStatus;
-  double _speed = 1.0;
-
-  String _songStyle = 'Lo-Fi';
-  String _songResult = 'कोई गाना जनरेट नहीं हुआ है';
-
-  @override
-  void initState() {
-    super.initState();
-    _activeTab = widget.initialTab;
-    _imagePath = widget.initialImagePath;
-    _videoPath = widget.initialVideoPath;
-    if (widget.initialPrompt != null && widget.initialPrompt!.isNotEmpty) {
-      _promptController.text = widget.initialPrompt!;
-      _mediaPromptController.text = widget.initialPrompt!;
-    }
-    if (widget.autoVoiceChat) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _toggleVoiceToChat());
-    }
-  }
-
-  @override
-  void dispose() {
-    _promptController.dispose();
-    _mediaPromptController.dispose();
-    _songPromptController.dispose();
-    _ocrTextController.dispose();
-    super.dispose();
-  }
-
-  void _toggleVoiceToChat() {
-    setState(() => _isListening = !_isListening);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          _isListening
-              ? 'Voice-to-Chat चालू है (लाइव STT के लिए speech_to_text पैकेज जोड़ें)'
-              : 'Voice-to-Chat बंद किया गया',
-        ),
-      ),
-    );
-  }
-
-  String _generateFallbackAnswer(String raw) {
-    final lower = raw.toLowerCase();
-    final now = DateTime.now();
-
-    if (raw.contains('समय') || raw.contains('टाइम') || lower.contains('time')) {
-      final hh = now.hour.toString().padLeft(2, '0');
-      final mm = now.minute.toString().padLeft(2, '0');
-      return 'अभी का समय $hh:$mm है।';
-    }
-    if (raw.contains('तारीख') || raw.contains('आज') || raw.contains('दिन') || lower.contains('date')) {
-      return 'आज की तारीख ${now.day}/${now.month}/${now.year} है।';
-    }
-    return '"$raw" — बैकएंड URL सेट होने पर यहाँ असली API उत्तर आएगा।';
-  }
-
-  Future<void> _sendMessage() async {
-    final raw = _promptController.text.trim();
-    if (raw.isEmpty || _isBusy) return;
-
-    final lower = raw.toLowerCase();
-    String mode = _selectedMode;
-    if (mode == 'auto') {
-      if (raw.contains('वीडियो') || raw.contains('बादल') || lower.contains('video')) {
-        mode = 'video';
-      } else if (raw.contains('बैकग्राउंड') || raw.contains('फ़ोटो') || lower.contains('photo')) {
-        mode = 'image';
-      } else {
-        mode = 'answer';
-      }
-    }
-
-    setState(() {
-      _messages.add(FalencyChatMessage(sender: 'user', text: raw));
-      _promptController.clear();
-      _isBusy = true;
-    });
-
-    try {
-      if (mode == 'video') {
-        final jobId = await kFalencyApi.startVideoJob(
-          prompt: raw,
-          imageFile: _imagePath != null ? File(_imagePath!) : null,
-        );
-        if (!mounted) return;
-        setState(() {
-          _activeTab = 'video';
-          _videoJobStatus = 'Job started: $jobId';
-        });
-        await _pollVideoJob(jobId);
-      } else if (mode == 'image' && _imagePath != null) {
-        final bytes = await kFalencyApi.editPhoto(imageFile: File(_imagePath!), prompt: raw);
-        final savedPath = await _saveEditedBytes(bytes);
-        if (!mounted) return;
-        setState(() {
-          _imagePath = savedPath;
-          _activeTab = 'photo';
-        });
-      } else {
-        final reply = await sendFalencyChat(prompt: raw, mode: mode);
-        if (!mounted) return;
-        setState(() {
-          _messages.add(
-            FalencyChatMessage(
-              sender: 'falency',
-              tag: 'ANSWER',
-              text: reply.isNotEmpty ? reply : _generateFallbackAnswer(raw),
-            ),
-          );
-        });
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _messages.add(
-          FalencyChatMessage(
-            sender: 'falency',
-            tag: 'ANSWER',
-            text: '${_generateFallbackAnswer(raw)}\n(${e.toString()})',
-          ),
-        );
-      });
-    } finally {
-      if (mounted) setState(() => _isBusy = false);
-    }
-  }
-
-  Future<String> _saveEditedBytes(List<int> bytes) async {
-    final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/falency_edit_${DateTime.now().millisecondsSinceEpoch}.png');
-    await file.writeAsBytes(bytes, flush: true);
-    return file.path;
-  }
-
-  Future<void> _editCurrentPhotoWithApi() async {
-    if (_imagePath == null || _isBusy) return;
-    final prompt = _mediaPromptController.text.trim().isEmpty
-        ? 'Enhance photo quality cleanly'
-        : _mediaPromptController.text.trim();
-
-    setState(() => _isBusy = true);
-    try {
-      final bytes = await kFalencyApi.editPhoto(imageFile: File(_imagePath!), prompt: prompt);
-      final savedPath = await _saveEditedBytes(bytes);
-      if (!mounted) return;
-      setState(() => _imagePath = savedPath);
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Photo Edit error: $e')));
-    } finally {
-      if (mounted) setState(() => _isBusy = false);
-    }
-  }
-
-  Future<void> _startAndPollVideo() async {
-    if (_isBusy) return;
-    final prompt = _mediaPromptController.text.trim().isEmpty
-        ? 'Create a smooth cinematic video'
-        : _mediaPromptController.text.trim();
-
-    setState(() {
-      _isBusy = true;
-      _videoJobStatus = 'Starting job...';
-    });
-
-    try {
-      final jobId = await kFalencyApi.startVideoJob(
-        prompt: prompt,
-        imageFile: _videoPath == null && _imagePath != null ? File(_imagePath!) : null,
-      );
-      if (!mounted) return;
-      setState(() => _videoJobStatus = 'Job ID: $jobId (polling...)');
-      await _pollVideoJob(jobId);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _videoJobStatus = 'Error: $e');
-    } finally {
-      if (mounted) setState(() => _isBusy = false);
-    }
-  }
-
-  Future<void> _pollVideoJob(String jobId) async {
-    for (int i = 0; i < 12; i++) {
-      await Future.delayed(const Duration(seconds: 4));
-      if (!mounted) return;
-      final statusData = await kFalencyApi.getVideoStatus(jobId);
-      final state = (statusData['status'] ?? '').toString();
-      final url = (statusData['videoUrl'] ?? '').toString();
-      if (!mounted) return;
-      setState(() {
-        _videoJobStatus = 'Status: $state';
-        if (url.isNotEmpty) _videoUrl = url;
-      });
-      if (state == 'done' || state == 'completed' || state == 'failed') break;
-    }
-  }
-
-  Future<void> _generateSong() async {
-    final prompt = _songPromptController.text.trim();
-    if (prompt.isEmpty || _isBusy) return;
-    setState(() {
-      _isBusy = true;
-      _songResult = 'Generating $_songStyle track...';
-    });
-    try {
-      final res = await kFalencyApi.generateSong(prompt: prompt, style: _songStyle);
-      if (!mounted) return;
-      setState(() => _songResult = res);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _songResult = 'Draft ready ($_songStyle): $prompt');
-    } finally {
-      if (mounted) setState(() => _isBusy = false);
-    }
-  }
-
-  Future<void> _pickImageForVoiceReader(ImageSource source) async {
-    final XFile? file = await _picker.pickImage(source: source);
-    if (file == null || !mounted) return;
-    setState(() {
-      _imagePath = file.path;
-      if (_ocrTextController.text.trim().isEmpty) {
-        _ocrTextController.text =
-            'इमेज लोड हो गई है। OCR पैकेज जुड़ने पर यहाँ निकाला गया टेक्स्ट दिखेगा और आवाज़ में पढ़ा जाएगा।';
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final b = _brightness * 255;
-
-    return Scaffold(
-      backgroundColor: const Color(0xFF0B1020),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF0B1020),
-        foregroundColor: Colors.white,
-        title: const Text('Falency Chat & Studio'),
-      ),
-      body: Column(
-        children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            child: Row(
-              children: [
-                ChoiceChip(
-                  label: const Text('Ask & Create'),
-                  selected: _activeTab == 'create',
-                  onSelected: (_) => setState(() => _activeTab = 'create'),
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: const Text('Photo Editor'),
-                  selected: _activeTab == 'photo',
-                  onSelected: (_) => setState(() => _activeTab = 'photo'),
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: const Text('Video Editor'),
-                  selected: _activeTab == 'video',
-                  onSelected: (_) => setState(() => _activeTab = 'video'),
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: const Text('Song Gen'),
-                  selected: _activeTab == 'song',
-                  onSelected: (_) => setState(() => _activeTab = 'song'),
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: const Text('Voice Reader'),
-                  selected: _activeTab == 'reader',
-                  onSelected: (_) => setState(() => _activeTab = 'reader'),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: _activeTab == 'photo'
-                ? Column(
-                    children: [
-                      Expanded(
-                        child: _imagePath == null
-                            ? const Center(
-                                child: Text(
-                                  'कोई फ़ोटो नहीं चुनी गई — "+" से Camera/Gallery चुनें',
-                                  style: TextStyle(color: Colors.white70),
-                                ),
-                              )
-                            : Center(
-                                child: RotatedBox(
-                                  quarterTurns: _turns,
-                                  child: ColorFiltered(
-                                    colorFilter: ColorFilter.matrix(<double>[
-                                      1, 0, 0, 0, b,
-                                      0, 1, 0, 0, b,
-                                      0, 0, 1, 0, b,
-                                      0, 0, 0, 1, 0,
-                                    ]),
-                                    child: Image.file(File(_imagePath!), fit: BoxFit.contain),
-                                  ),
-                                ),
-                              ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _mediaPromptController,
-                                style: const TextStyle(color: Colors.white),
-                                decoration: const InputDecoration(
-                                  hintText: 'AI Edit प्रॉम्प्ट (जैसे: बैकग्राउंड बदल दो)',
-                                  hintStyle: TextStyle(color: Colors.white54),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            ElevatedButton(
-                              onPressed: (_imagePath == null || _isBusy) ? null : _editCurrentPhotoWithApi,
-                              child: const Text('AI Edit'),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.rotate_right, color: Colors.white),
-                            onPressed: () => setState(() => _turns = (_turns + 1) % 4),
-                          ),
-                          Expanded(
-                            child: Slider(
-                              value: _brightness,
-                              min: -0.4,
-                              max: 0.4,
-                              onChanged: (v) => setState(() => _brightness = v),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  )
-                : _activeTab == 'video'
-                    ? Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(Icons.movie_filter_outlined, color: Color(0xFF38BDF8), size: 64),
-                            const SizedBox(height: 12),
-                            Text(
-                              _videoPath == null
-                                  ? 'कोई वीडियो नहीं चुना गया'
-                                  : _videoPath!.split(RegExp(r'[/\\]')).last,
-                              style: const TextStyle(color: Colors.white),
-                            ),
-                            if (_videoJobStatus != null) ...[
-                              const SizedBox(height: 8),
-                              Text(_videoJobStatus!, style: const TextStyle(color: Color(0xFF38BDF8))),
-                            ],
-                            if (_videoUrl != null) ...[
-                              const SizedBox(height: 6),
-                              SelectableText(
-                                _videoUrl!,
-                                style: const TextStyle(color: Colors.greenAccent, fontSize: 12),
-                              ),
-                            ],
-                            const SizedBox(height: 14),
-                            TextField(
-                              controller: _mediaPromptController,
-                              style: const TextStyle(color: Colors.white),
-                              decoration: const InputDecoration(
-                                hintText: 'वीडियो प्रॉम्प्ट लिखें...',
-                                hintStyle: TextStyle(color: Colors.white54),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            ElevatedButton(
-                              onPressed: _isBusy ? null : _startAndPollVideo,
-                              child: const Text('Generate Video'),
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              'Speed: ${_speed.toStringAsFixed(1)}x',
-                              style: const TextStyle(color: Colors.white70),
-                            ),
-                            Slider(
-                              value: _speed,
-                              min: 0.5,
-                              max: 2.0,
-                              onChanged: (v) => setState(() => _speed = v),
-                            ),
-                          ],
-                        ),
-                      )
-                    : _activeTab == 'song'
-                        ? Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                              children: [
-                                Wrap(
-                                  spacing: 8,
-                                  children: ['Lo-Fi', '90s R&B', 'Trap/Rap', 'Chhattisgarhi']
-                                      .map(
-                                        (s) => ChoiceChip(
-                                          label: Text(s),
-                                          selected: _songStyle == s,
-                                          onSelected: (_) => setState(() => _songStyle = s),
-                                        ),
-                                      )
-                                      .toList(),
-                                ),
-                                const SizedBox(height: 14),
-                                TextField(
-                                  controller: _songPromptController,
-                                  style: const TextStyle(color: Colors.white),
-                                  decoration: const InputDecoration(
-                                    hintText: 'गाने की थीम या शायरी लिखें...',
-                                    hintStyle: TextStyle(color: Colors.white54),
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                ElevatedButton.icon(
-                                  onPressed: _isBusy ? null : _generateSong,
-                                  icon: const Icon(Icons.music_note),
-                                  label: const Text('Generate Song'),
-                                ),
-                                const SizedBox(height: 18),
-                                Container(
-                                  width: double.infinity,
-                                  padding: const EdgeInsets.all(14),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF162038),
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(color: Colors.white24),
-                                  ),
-                                  child: Text(_songResult, style: const TextStyle(color: Colors.white)),
-                                ),
-                              ],
-                            ),
-                          )
-                        : _activeTab == 'reader'
-                            ? Padding(
-                                padding: const EdgeInsets.all(16),
-                                child: Column(
-                                  children: [
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        ElevatedButton.icon(
-                                          onPressed: () => _pickImageForVoiceReader(ImageSource.camera),
-                                          icon: const Icon(Icons.camera_alt),
-                                          label: const Text('Camera'),
-                                        ),
-                                        const SizedBox(width: 10),
-                                        ElevatedButton.icon(
-                                          onPressed: () => _pickImageForVoiceReader(ImageSource.gallery),
-                                          icon: const Icon(Icons.photo_library),
-                                          label: const Text('Gallery'),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 12),
-                                    Expanded(
-                                      child: TextField(
-                                        controller: _ocrTextController,
-                                        maxLines: null,
-                                        expands: true,
-                                        style: const TextStyle(color: Colors.white),
-                                        decoration: const InputDecoration(
-                                          hintText: 'इमेज में लिखा टेक्स्ट यहाँ दिखेगा...',
-                                          hintStyle: TextStyle(color: Colors.white54),
-                                          border: OutlineInputBorder(),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    ElevatedButton.icon(
-                                      onPressed: () {
-                                        setState(() => _isSpeakingReader = !_isSpeakingReader);
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              _isSpeakingReader
-                                                  ? 'AI Voice Image Reader बोल रहा है...'
-                                                  : 'रीडर रोका गया',
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                      icon: Icon(_isSpeakingReader ? Icons.stop : Icons.volume_up),
-                                      label: Text(_isSpeakingReader ? 'Stop Voice' : 'Read Aloud'),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            : Padding(
-                                padding: const EdgeInsets.all(14),
-                                child: Column(
-                                  children: [
-                                    SingleChildScrollView(
-                                      scrollDirection: Axis.horizontal,
-                                      child: Row(
-                                        children: [
-                                          ChoiceChip(
-                                            label: const Text('Auto'),
-                                            selected: _selectedMode == 'auto',
-                                            onSelected: (_) => setState(() => _selectedMode = 'auto'),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          ChoiceChip(
-                                            label: const Text('Question Answer'),
-                                            selected: _selectedMode == 'answer',
-                                            onSelected: (_) => setState(() => _selectedMode = 'answer'),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          ChoiceChip(
-                                            label: const Text('Photo'),
-                                            selected: _selectedMode == 'image',
-                                            onSelected: (_) => setState(() => _selectedMode = 'image'),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          ChoiceChip(
-                                            label: const Text('Video'),
-                                            selected: _selectedMode == 'video',
-                                            onSelected: (_) => setState(() => _selectedMode = 'video'),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Expanded(
-                                      child: ListView.builder(
-                                        itemCount: _messages.length,
-                                        itemBuilder: (_, idx) {
-                                          final msg = _messages[idx];
-                                          final isUser = msg.sender == 'user';
-                                          return Align(
-                                            alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
-                                            child: Container(
-                                              margin: const EdgeInsets.only(bottom: 10),
-                                              padding: const EdgeInsets.all(12),
-                                              constraints: const BoxConstraints(maxWidth: 320),
-                                              decoration: BoxDecoration(
-                                                color: isUser
-                                                    ? const Color(0xFF1D4ED8)
-                                                    : const Color(0xFF162038),
-                                                borderRadius: BorderRadius.circular(14),
-                                                border: Border.all(color: Colors.white24),
-                                              ),
-                                              child: Column(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
-                                                children: [
-                                                  if (!isUser && msg.tag != null)
-                                                    Padding(
-                                                      padding: const EdgeInsets.only(bottom: 4),
-                                                      child: Text(
-                                                        msg.tag!,
-                                                        style: const TextStyle(
-                                                          color: Color(0xFF38BDF8),
-                                                          fontSize: 11,
-                                                          fontWeight: FontWeight.w700,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  Text(
-                                                    msg.text,
-                                                    style: const TextStyle(color: Colors.white, fontSize: 15),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                    ),
-                                    if (_isBusy)
-                                      const Padding(
-                                        padding: EdgeInsets.only(bottom: 8),
-                                        child: LinearProgressIndicator(),
-                                      ),
-                                    Row(
-                                      children: [
-                                        IconButton(
-                                          icon: Icon(
-                                            _isListening ? Icons.mic : Icons.mic_none,
-                                            color: _isListening ? Colors.redAccent : const Color(0xFF38BDF8),
-                                          ),
-                                          onPressed: _toggleVoiceToChat,
-                                        ),
-                                        Expanded(
-                                          child: TextField(
-                                            controller: _promptController,
-                                            style: const TextStyle(color: Colors.white),
-                                            onSubmitted: (_) => _sendMessage(),
-                                            decoration: const InputDecoration(
-                                              hintText: 'सवाल पूछें या फ़ोटो/वीडियो प्रॉम्प्ट लिखें...',
-                                              hintStyle: TextStyle(color: Colors.white54),
-                                            ),
-                                          ),
-                                        ),
-                                        IconButton(
-                                          icon: const Icon(Icons.send, color: Color(0xFF38BDF8)),
-                                          onPressed: _isBusy ? null : _sendMessage,
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Profile')),
+      body: const Center(child: Text('Falency Profile & Settings')),
     );
   }
 }
