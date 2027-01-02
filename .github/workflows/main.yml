@@ -1,4 +1,4 @@
-name: Build Flutter
+Name: Build Flutter
 
 on:
   push:
@@ -95,7 +95,7 @@ jobs:
 
       - name: Build APK
         working-directory: ${{ steps.proj.outputs.dir }}
-        run: flutter build apk --debug --dart-define=FALENCY_BASE_URL=${{ secrets.FALENCY_BASE_URL }}
+        run: flutter build apk --debug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
