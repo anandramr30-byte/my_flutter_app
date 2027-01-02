@@ -1,4 +1,4 @@
-Name: Build Flutter
+name: Build Flutter
 
 on:
   push:
