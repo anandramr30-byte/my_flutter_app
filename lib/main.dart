@@ -18,7 +18,7 @@ class SavedChatItem {
   final String title;
   final String preview;
   final String timeLabel;
-  final List> messages;
+  final List<dynamic> messages;
 
   const SavedChatItem({
     required this.id,
@@ -343,7 +343,7 @@ class FalencyHomeScreen extends StatefulWidget {
 class _FalencyHomeScreenState extends State<FalencyHomeScreen> {
   static final ImagePicker _picker = ImagePicker();
   final TextEditingController _askController = TextEditingController();
-  final List> _messages = [];
+  List<dynamic> _messages = [];
   bool _sending = false;
 
   Future<void> _sendPrompt(String text) async {
