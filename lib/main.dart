@@ -343,7 +343,7 @@ class FalencyHomeScreen extends StatefulWidget {
 class _FalencyHomeScreenState extends State<FalencyHomeScreen> {
   static final ImagePicker _picker = ImagePicker();
   final TextEditingController _askController = TextEditingController();
-  final List> _messages = [];
+  final List _messages = [];
   bool _sending = false;
 
   Future<void> _sendPrompt(String text) async {
