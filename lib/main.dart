@@ -39,7 +39,7 @@ class FalencyStore {
   void addChat({
     required String title,
     required String preview,
-    required List> messages,
+    required List<dynamic> messages,
   }) {
     final now = DateTime.now();
     final hour = now.hour % 12 == 0 ? 12 : now.hour % 12;
@@ -206,9 +206,9 @@ class _RobotEyesWidgetState extends State<RobotEyesWidget>
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
           decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.78),
+            color: Colors.black.withOpacity(0.78),
             borderRadius: BorderRadius.circular(32),
-            border: Border.all(color: Colors.cyanAccent.withValues(alpha: 0.75), width: 1.5),
+            border: Border.all(color: Colors.cyanAccent.withOpacity(0.75), width: 1.5),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -287,7 +287,7 @@ class DualLiveStage extends StatelessWidget {
             top: 56,
             left: 12,
             child: Chip(
-              backgroundColor: Colors.black.withValues(alpha: 0.65),
+              backgroundColor: Colors.black.withOpacity(0.65),
               label: Text(
                 robotSpeaking ? 'Robot Speaking' : 'Robot Ready',
                 style: const TextStyle(color: Colors.cyanAccent, fontSize: 12),
@@ -343,7 +343,7 @@ class FalencyHomeScreen extends StatefulWidget {
 class _FalencyHomeScreenState extends State<FalencyHomeScreen> {
   static final ImagePicker _picker = ImagePicker();
   final TextEditingController _askController = TextEditingController();
-  List<dynamic> _messages = [];
+  final List> _messages = [];
   bool _sending = false;
 
   Future<void> _sendPrompt(String text) async {
@@ -723,7 +723,7 @@ class _FalencyLiveCameraScreenState extends State<FalencyLiveCameraScreen> {
                     child: Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1E293B).withValues(alpha: 0.94),
+                        color: const Color(0xFF1E293B).withOpacity(0.94),
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: Column(
